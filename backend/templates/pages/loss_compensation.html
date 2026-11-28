@@ -6,11 +6,11 @@
 {% if not view %}
 <p><a href="/settlements/{{ settlement.id }}">← Liquidación #{{ settlement.id }}</a></p>
 {% for id in incident_ids %}<p><a href="/transfer-incidents/{{ id }}/compensations">Incidencia #{{ id }} · Aplicar compensación · Ver acuerdo y pérdida vinculados</a></p>{% else %}<p>No hay pérdidas con responsabilidad atribuida a este propietario.</p>{% endfor %}
-{% for a in state.applications %}<p>Aplicación #{{ a.id }} · {{ a.amount }} € · {{ a.created_at }} UTC · {{ a.reason }}</p>{% else %}<p>Sin compensaciones aplicadas a esta liquidación.</p>{% endfor %}
+{% for a in state.applications %}<p>Aplicación #{{ a.id }} · Histórico {{ a.amount }} € · Neto {{ state.net[a.id] }} € · {{ a.created_at }} UTC · {{ a.reason }}</p>{% else %}<p>Sin compensaciones aplicadas a esta liquidación.</p>{% endfor %}
 {% else %}
 <p><a href="/transfer-incidents/{{ view.incident.id }}">← Incidencia #{{ view.incident.id }}</a> · <a href="/transfer-incidents/{{ view.incident.id }}/regularizations">Ver acuerdo de responsabilidad y pérdida vinculados</a></p>
 {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
-{% if view.loss.later_recovery_pending %}<p class="alert alert-warning">Regularización posterior pendiente. Se conserva el ingreso real y las compensaciones históricas. No se permiten nuevas compensaciones hasta resolver la subfase 4.4.</p>{% endif %}
+{% if view.loss.later_recovery_pending %}<p class="alert alert-warning">Regularización posterior pendiente. Se conserva el ingreso real y las compensaciones históricas. No se permiten nuevas compensaciones hasta revisar el reparto de la recuperación.</p>{% endif %}
 {% if review %}<section class="card card-body mb-3"><h2 class="h5">Revisar {{ 'autorización' if review['values'].mode=='authorize' else 'compensación' }}</h2>
 <dl>{% for key,label in [('authorized','Importe autorizado'),('applied','Importe ya aplicado'),('available_authorization','Disponible para compensar'),('remaining_before','Pendiente anterior'),('adjustment','Compensación propuesta'),('remaining_after','Pendiente posterior'),('available_before','Fondos disponibles antes'),('available_after','Fondos disponibles después'),('deficit','Déficit (no cambia)')] %}<dt>{{ label }}</dt><dd>{{ review.impact[key] }} €</dd>{% endfor %}</dl>
 <form method="post" action="/transfer-incidents/{{ view.incident.id }}/compensations/confirm">
@@ -29,11 +29,11 @@
 <label class="d-block"><input type="checkbox" name="authorized" value="yes" required> El acuerdo autoriza expresamente esta compensación.</label><button class="btn btn-outline-primary mt-2">Revisar autorización</button></form></section>
 <h2 class="h5">Consultar autorizaciones y compensaciones</h2>
 {% for a in view.authorizations %}<article class="card card-body mb-3"><h3 class="h6">Acuerdo #{{ a.id }} · <span class="text-break">{{ a.agreement_reference }}</span></h3>
-<p>Pérdida #{{ a.loss_id }} · Propietario #{{ a.owner_id }} · Autorizado {{ a.amount }} € · Aplicado {{ view.used[a.id] }} € · Disponible {{ a.amount-view.used[a.id] }} €</p><p class="text-break">{{ a.reason }} · {{ a.evidence }} · {{ a.created_at }} UTC · Operador: {{ a.operator_id or 'No disponible' }}</p>
+<p>Pérdida #{{ a.loss_id }} · Propietario #{{ a.owner_id }} · Autorizado históricamente {{ a.amount }} € · Límite efectivo {{ view.limits[a.id] }} € · Aplicado {{ view.used[a.id] }} € · Disponible {{ view.limits[a.id]-view.used[a.id] }} €</p><p class="text-break">{{ a.reason }} · {{ a.evidence }} · {{ a.created_at }} UTC · Operador: {{ a.operator_id or 'No disponible' }}</p>
 <form method="post" action="/transfer-incidents/{{ view.incident.id }}/compensations/preview"><input type="hidden" name="mode" value="apply"><input type="hidden" name="authorization_id" value="{{ a.id }}">
 <label class="d-block">Liquidación<select class="form-select" name="settlement_id" required>{% for id in a.settlement_ids %}<option value="{{ id }}">Liquidación #{{ id }}</option>{% endfor %}</select></label>
 <label class="d-block">Compensación propuesta €<input class="form-control" name="amount" type="number" min="0.01" step="0.01" required></label>
 {% for key,label in [('reason','Motivo de aplicación'),('evidence','Evidencia / apartado del acuerdo')] %}<label class="d-block">{{ label }}<input class="form-control" name="{{ key }}" maxlength="2000" required></label>{% endfor %}
 <button class="btn btn-outline-primary mt-2">Aplicar compensación: revisar</button></form>
-{% for x in view.applications if x.authorization_id==a.id %}<p class="mt-2 text-break">Aplicación #{{ x.id }} · <a href="/settlements/{{ x.settlement_id }}">Liquidación #{{ x.settlement_id }}</a> · {{ x.amount }} € · {{ x.created_at }} UTC · {{ x.reason }} · {{ x.evidence }} · Operador: {{ x.operator_id or 'No disponible' }}</p>{% endfor %}</article>{% else %}<p>No hay autorizaciones registradas.</p>{% endfor %}
+{% for x in view.applications if x.authorization_id==a.id %}<p class="mt-2 text-break">Aplicación #{{ x.id }} · <a href="/settlements/{{ x.settlement_id }}">Liquidación #{{ x.settlement_id }}</a> · Histórico {{ x.amount }} € · Neto {{ view.net_apps[x.id] }} € · {{ x.created_at }} UTC · {{ x.reason }} · {{ x.evidence }} · Operador: {{ x.operator_id or 'No disponible' }}</p>{% endfor %}</article>{% else %}<p>No hay autorizaciones registradas.</p>{% endfor %}
 {% endif %}{% endblock %}

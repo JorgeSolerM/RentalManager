@@ -449,7 +449,7 @@ async def payout_return_action(request: Request, settlement_id: int, payout_id: 
 
 
 # Private incident workflow: never orders bank transfers or recoveries.
-def incident_page(request, db, settlement_id=None, incident_id=None, review=None, error=None, status=200, values=None, attribution=None):
+def incident_page(request, db, settlement_id=None, incident_id=None, review=None, error=None, status=200, values=None, attribution=None, recovery_review=None):
     from backend.services.owner_transfer_incident_service import OwnerTransferIncidentService
     service=OwnerTransferIncidentService()
     try:
@@ -457,7 +457,9 @@ def incident_page(request, db, settlement_id=None, incident_id=None, review=None
         settlement,balance=service.context(db,settlement_id) if not detail else (detail['settlement'],detail['balance'])
     except LookupError as exc:raise HTTPException(404,str(exc)) from None
     except ValueError as exc:raise HTTPException(409,str(exc)) from None
-    return templates.TemplateResponse(request=request,name='pages/transfer_incident.html',context=dict(settlement=settlement,balance=balance,detail=detail,review=review,error=error,values=values or {},attribution=attribution,owners=list(db.scalars(select(Owner).order_by(Owner.legal_name))),request_key=str(uuid4())),status_code=status,headers={'Cache-Control':'private, no-store'})
+    from backend.services.owner_recovery_adjustment_service import OwnerRecoveryAdjustmentService
+    recovery_decisions=OwnerRecoveryAdjustmentService().form(db,incident_id) if detail else None
+    return templates.TemplateResponse(request=request,name='pages/transfer_incident.html',context=dict(settlement=settlement,balance=balance,detail=detail,review=review,error=error,values=values or {},attribution=attribution,recovery_review=recovery_review,recovery_decisions=recovery_decisions,owners=list(db.scalars(select(Owner).order_by(Owner.legal_name))),request_key=str(uuid4())),status_code=status,headers={'Cache-Control':'private, no-store'})
 
 
 @router.get('/settlements/{settlement_id}/transfer-incidents/new')
@@ -667,3 +669,29 @@ async def compensation_action(request:Request,incident_id:int,action:str,db=Depe
         return RedirectResponse(f'/transfer-incidents/{incident_id}/compensations',303)
     except LookupError as exc:db.rollback();raise HTTPException(404,str(exc)) from None
     except ValueError as exc:db.rollback();return compensation_page(request,db,incident_id,values=v,error=str(exc),status=409)
+
+
+@router.post('/transfer-incidents/{incident_id}/recovery-adjustments/{action}')
+async def recovery_adjustment_action(request: Request, incident_id: int, action: str, db=Depends(get_db)):
+    from backend.services.owner_recovery_adjustment_service import OwnerRecoveryAdjustmentService
+    form = await request.form()
+    values = {key: str(form.get(key, '')) for key in ('recovery_id', 'owner_id', 'loss_id', 'amount', 'authorization_limit', 'reason', 'evidence')}
+    values['reversals'] = {key[8:]: str(form[key]) for key in form if key.startswith('reverse_')}
+    values['agreement_reviewed'] = form.get('agreement_reviewed') == 'yes'
+    service = OwnerRecoveryAdjustmentService()
+    try:
+        if not values['loss_id']:
+            raise ValueError('Seleccione expresamente el destino económico de la recuperación.')
+        if action == 'preview':
+            return incident_page(request, db, incident_id=incident_id, values=values, recovery_review=service.preview(db, incident_id, **values))
+        if action != 'confirm':
+            raise ValueError('Acción no válida.')
+        service.confirm(db, incident_id, **values, request_key=str(form.get('request_key', '')),
+            expected=str(form.get('expected', '')), confirmed=form.get('confirmed') == 'yes', operator_id=getattr(request.state, 'operator_id', None))
+        return RedirectResponse(f'/transfer-incidents/{incident_id}#recovery-adjustments', 303)
+    except LookupError as exc:
+        db.rollback()
+        raise HTTPException(404, str(exc)) from None
+    except ValueError as exc:
+        db.rollback()
+        return incident_page(request, db, incident_id=incident_id, values=values, error=str(exc), status=409)

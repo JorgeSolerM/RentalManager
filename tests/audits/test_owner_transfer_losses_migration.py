@@ -14,7 +14,7 @@ def test_additive_migration_and_immutable_history(tmp_path,monkeypatch):
     assert m.down_revision=='39a0b257cd12' and m.depends_on is None
     metadata=MetaData()
     for table in Base.metadata.sorted_tables:
-        if table.name!='owner_transfer_regularizations' and not table.name.startswith('owner_loss_compensation_'):table.to_metadata(metadata)
+        if table.name!='owner_transfer_regularizations' and not table.name.startswith('owner_loss_compensation_') and table.name!='owner_recovery_adjustments':table.to_metadata(metadata)
     engine=create_engine('sqlite:///'+(tmp_path/'migration.db').as_posix());metadata.create_all(engine)
     with engine.begin() as c:
         for action in ('update','delete'):c.execute(text(f"CREATE TRIGGER owner_payouts_immutable_{action} BEFORE {action.upper()} ON owner_payouts BEGIN SELECT RAISE(ABORT,'immutable'); END"))

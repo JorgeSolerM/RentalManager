@@ -57,10 +57,12 @@ class OwnerTransferRegularizationService:
         if v['responsible']=='owner':
             allocations=view['state'].get('allocations',{})
             if str(v['responsible_owner_id']) not in allocations:raise ValueError('El propietario debe pertenecer a la atribución acreditada de los fondos; resuelva antes la atribución.')
-            used=sum((Decimal(x['amount']) for x in state['responsibilities'] if x['owner_id']==v['responsible_owner_id']),Decimal('0'))
+            used=sum((Decimal(x['residual']) for x in state['responsibilities'] if x['owner_id']==v['responsible_owner_id']),Decimal('0'))
             recovery_view=OwnerTransferRecoveryService().form(db,incident_id)
             restored=sum((Decimal(parts.get(str(v['responsible_owner_id']),'0')) for rid,parts in recovery_view['recovery_allocations'].items() if any(r.id==rid for r in recovery_view['recoveries'])),Decimal('0'))
-            if used+amount>Decimal(allocations[str(v['responsible_owner_id'])])-restored:raise ValueError('La responsabilidad supera los fondos atribuidos a ese propietario.')
+            if amount>Decimal(allocations[str(v['responsible_owner_id'])]):raise ValueError('La responsabilidad histórica supera los fondos originalmente atribuidos.')
+            assignment_amount=Decimal(next(x['residual'] for x in state['responsibilities'] if x['loss_id']==original.id)) if v['kind']=='responsibility' else amount
+            if used+assignment_amount>Decimal(allocations[str(v['responsible_owner_id'])])-restored:raise ValueError('La responsabilidad supera los fondos atribuidos a ese propietario.')
         before=projection(state);after=dict(before)
         responsibilities=[dict(x) for x in before['responsibilities']]
         entry=dict(loss_id=v['loss_id'],amount=v['amount'],responsible=v['responsible'],owner_id=v['responsible_owner_id'],agreement=v['agreement'])

@@ -117,4 +117,11 @@ En producción se verificaron consultas, disponibilidad y rechazo de CSRF/JWT
 inválidos sin crear movimientos. La autenticación Google/TOTP no se reconfiguró.
 Los respaldos, hashes, comparación por tabla y resultados se conservan en el
 informe privado del despliegue; no se incorporan bases ni credenciales al repositorio.
-La subfase 4.4 y la auditoría integral siguen pendientes, sin iniciar.
+En aquel cierre de 4.3, la subfase 4.4 y la auditoría integral seguían pendientes.
+
+## Continuación 4.4 desplegada
+
+La [regularización posterior](OWNER_RECOVERY_ADJUSTMENTS.md) resuelve
+los bloqueos descritos en el apartado histórico mediante decisiones explícitas,
+compensaciones netas y límites efectivos. Está desplegada con la revisión `6cd3e580fa45`; no altera acuerdos,
+aplicaciones, cierres o documentos originales.

@@ -94,3 +94,5 @@ from backend.models.owner_transfer_recovery import OwnerTransferRecovery, OwnerR
 from backend.models.owner_transfer_regularization import OwnerTransferRegularizationOperation
 
 from backend.models.owner_loss_compensation import OwnerLossCompensationAuthorization, OwnerLossCompensationApplication
+
+from backend.models.owner_recovery_adjustment import OwnerRecoveryAdjustment

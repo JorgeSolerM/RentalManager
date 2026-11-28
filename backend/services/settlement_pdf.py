@@ -178,9 +178,19 @@ def render_settlement_pdf(payload, generated):
     if payload.get('recoveries'):
         section('RECUPERACIONES EFECTIVAMENTE RECIBIDAS')
         table(['Fecha','Recuperación','Fondos restituidos al propietario'],[[human_date(r['date']),str(r['id']),euros(r['amount'])] for r in payload['recoveries']],[35,45,100])
+    if any(x['decisions'] for x in payload.get('loss_regularizations', [])):
+        section('REGULARIZACIONES POSTERIORES / SIN MOVIMIENTO BANCARIO')
+        for loss in payload['loss_regularizations']:
+            if loss['decisions']:
+                story.append(p(f"Incidencia #{loss['incident_id']}: pérdida histórica {euros(loss['recognized'])}; vigente {euros(loss['current'])}."))
+                table(['Decisión / recuperación', 'Reducción / reparto', 'Pendiente restituido'],
+                    [[f"#{d['id']} / #{d['recovery_id']}", euros(d['amount']), euros(d['reinstated'])] for d in loss['decisions']], [65, 55, 60])
     if payload.get('compensations'):
         section('COMPENSACIONES DOCUMENTADAS / SIN MOVIMIENTO BANCARIO')
         table(['Acuerdo / pérdida','Liquidación','Importe'],[[r['agreement']+' / #'+str(r['loss_id']),str(r['settlement_id'])+(' (informativo, ya aplicado)' if r['informative'] else ''),euros(r['amount'])] for r in payload['compensations']],[90,55,35])
+        for row in payload['compensations']:
+            if Decimal(row.get('reversed_amount', '0')):
+                story.append(p(f"Aplicación #{row['id']}: histórico {euros(row['historical_amount'])}; reversión documentada {euros(row['reversed_amount'])}; neto {euros(row['amount'])}."))
     def footer(canvas,doc):
         canvas.saveState(); canvas.setFont('Helvetica',7.5); canvas.setFillColor(colors.HexColor('#69726b'))
         canvas.drawString(15*mm,9*mm,f"Liquidación #{payload['id']} · Documento privado · No es factura")

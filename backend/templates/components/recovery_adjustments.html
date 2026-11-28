@@ -1,0 +1,32 @@
+{% set adjustments = recovery_decisions.adjustments %}
+<section id="recovery-adjustments" class="card card-body my-3">
+<h2 class="h5">Regularizar recuperaciones posteriores</h2>
+<p>Decisión sin movimiento bancario. Seleccione explícitamente la pérdida y las aplicaciones afectadas. Cada reparto conserva su justificación; el resto permanece pendiente. La restitución recupera el pendiente de la liquidación original y no ordena su pago.</p>
+{% if recovery_review %}
+<h3 class="h6">Revisar regularización</h3>
+<dl>{% for key,label in [('loss_before','Pérdida vigente anterior'),('loss_after','Pérdida vigente posterior'),('responsibility_after','Responsabilidad residual de esta pérdida'),('applied_before','Compensación neta anterior'),('applied_after','Compensación neta posterior'),('authorization_limit','Límite efectivo del acuerdo'),('reinstated','Pendiente restituido'),('cash_change','Movimiento de tesorería'),('pending_after','Recuperación pendiente de revisar')] %}<dt>{{ label }}</dt><dd>{{ recovery_review.impact[key] if recovery_review.impact[key] is not none else 'No procede' }} €</dd>{% endfor %}</dl>
+{% for id,amount in recovery_review.impact.settlements.items() %}<p>Liquidación #{{ id }}: su pendiente aumenta {{ amount }} €.</p>{% endfor %}
+<form method="post" action="/transfer-incidents/{{ detail.incident.id }}/recovery-adjustments/confirm" id="recovery-adjustment-confirm">
+{% for key,value in recovery_review['values'].items() if key not in ('reversals','agreement_reviewed') %}<input type="hidden" name="{{ key }}" value="{{ value if value is not none else ('unrecognized' if key == 'loss_id' else '') }}">{% endfor %}
+{% for id,amount in recovery_review['values'].reversals.items() %}<input type="hidden" name="reverse_{{ id }}" value="{{ amount }}">{% endfor %}
+{% if recovery_review['values'].agreement_reviewed %}<input type="hidden" name="agreement_reviewed" value="yes">{% endif %}
+<input type="hidden" name="request_key" value="{{ request_key }}"><input type="hidden" name="expected" value="{{ recovery_review.fingerprint }}">
+<label class="d-block"><input type="checkbox" name="confirmed" value="yes" required> Confirmo el reparto, el acuerdo y su impacto sin movimiento bancario.</label>
+<button class="btn btn-primary mt-2">Confirmar regularización</button></form>
+{% endif %}
+{% if adjustments.pending.values()|sum > 0 %}
+<form method="post" action="/transfer-incidents/{{ detail.incident.id }}/recovery-adjustments/preview" id="recovery-adjustment-form">
+<label class="d-block">Recuperación recibida<select class="form-select" name="recovery_id" required><option value="">Seleccionar</option>{% for r in adjustments.recoveries if adjustments.pending.get(r.id,0)>0 %}<option value="{{ r.id }}" {% if values.get('recovery_id')|string==r.id|string %}selected{% endif %}>#{{ r.id }} · {{ r.amount }} € · Pendiente de revisar {{ adjustments.pending[r.id] }} €</option>{% endfor %}</select></label>
+<label class="d-block">Propietario de los fondos recuperados<select class="form-select" name="owner_id" required><option value="">Seleccionar</option>{% for owner in owners if owner.id|string in detail.state.allocations %}<option value="{{ owner.id }}" {% if values.get('owner_id')|string==owner.id|string %}selected{% endif %}>{{ owner.name }}</option>{% endfor %}</select></label>
+<label class="d-block">Destino económico<select class="form-select" name="loss_id" required><option value="" disabled selected>Seleccionar destino económico</option><option value="unrecognized" {% if values.get('loss_id')=='unrecognized' %}selected{% endif %}>Parte no reconocida como pérdida (justificar)</option>{% for loss in recovery_decisions.loss.responsibilities %}<option value="{{ loss.loss_id }}" {% if values.get('loss_id')|string==loss.loss_id|string %}selected{% endif %}>Pérdida #{{ loss.loss_id }} · {{ loss.responsible }} {{ loss.owner_id or '' }} · Vigente {{ loss.residual }} €</option>{% endfor %}</select></label>
+<label class="d-block">Importe recuperado de este reparto €<input class="form-control" name="amount" value="{{ values.get('amount','') }}" type="number" step="0.01" min="0.01" required></label>
+<label class="d-block">Límite retenido del acuerdo € (vacío: menor entre límite actual y responsabilidad residual)<input class="form-control" name="authorization_limit" value="{{ values.get('authorization_limit','') or '' }}" type="number" step="0.01" min="0"></label>
+<fieldset class="mt-2"><legend class="h6">Aplicaciones a revertir: indique el reparto exacto cuando proceda</legend>
+{% for app in recovery_decisions.applications %}<label class="d-block">Aplicación #{{ app.id }} · Acuerdo #{{ app.authorization_id }} · Liquidación #{{ app.settlement_id }} · Neto {{ app.amount-adjustments.reversed.get(app.id,0) }} €<input class="form-control" name="reverse_{{ app.id }}" value="{{ values.get('reversals',{}).get(app.id|string,'') }}" type="number" min="0" step="0.01"></label>{% else %}<p>No hay aplicaciones.</p>{% endfor %}</fieldset>
+{% for key,label in [('reason','Justificación explícita del reparto'),('evidence','Evidencia y condiciones del acuerdo revisadas')] %}<label class="d-block">{{ label }}<textarea class="form-control" name="{{ key }}" required maxlength="2000">{{ values.get(key,'') }}</textarea></label>{% endfor %}
+<label class="d-block my-2"><input type="checkbox" name="agreement_reviewed" value="yes" {% if values.get('agreement_reviewed') %}checked{% endif %}> He comprobado que el acuerdo permite mantener este límite y he justificado las aplicaciones seleccionadas.</label>
+<button class="btn btn-outline-primary">Revisar regularización</button></form>
+{% else %}<p>No hay importes recuperados pendientes de regularización posterior.</p>{% endif %}
+<h3 class="h6 mt-3">Historial de decisiones</h3>
+{% for row in adjustments.rows %}<article class="border rounded p-2 mb-2 text-break">Decisión #{{ row.id }} · Recuperación #{{ row.recovery_id }} · Propietario #{{ row.owner_id }} · {{ row.amount }} € · Pérdida {{ row.loss_id or 'no reconocida' }}<br>Restitución: {{ row.after_state.reinstated }} € · {{ row.created_at.strftime('%d-%m-%Y %H:%M:%S') }} UTC · {{ row.operator_id or 'Operador no disponible' }}<br>{{ row.reason }} · {{ row.evidence }}{% for id,amount in row.reversals.items() %}<br>Aplicación #{{ id }}: revertidos {{ amount }} €{% endfor %}</article>{% else %}<p>Sin decisiones posteriores.</p>{% endfor %}
+</section>

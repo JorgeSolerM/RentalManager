@@ -1,15 +1,16 @@
 # Roadmap de RentalManager
 
-## Prioridad vigente — 26/11/2026
+## Prioridad vigente — 28/11/2026
 
-Referencia: `59e59ceb5f423d560d1ce90b55d86e2ab1966674`. Acceso remoto de consulta
+Base del desarrollo 4.4: `b1cc9f9b7c39f81dbf06053d9f09cd363847a8d0`. Acceso remoto de consulta
 y adaptación móvil cerrados. Subfase económica 4.3 desplegada y verificada el
 26/11/2026 mediante la revisión económica `5bc2d479ef34`.
 
 Orden aprobado:
 
 1. 4.3 completada: autorización y aplicación diferenciadas de compensaciones.
-2. Completar 4.4: regularización posterior, cuando se autorice su inicio.
+2. 4.4 completada y desplegada: regularización posterior; revisión `6cd3e580fa45`.
+   Véase [tratamiento y límites](OWNER_RECOVERY_ADJUSTMENTS.md).
 3. Auditoría integral de arquitectura, optimización y deuda técnica (planificada,
    no iniciada): duplicidades, código muerto, complejidad, arquitectura,
    dependencias, consultas SQL, plantillas, CSS, JavaScript, rendimiento, pruebas
@@ -20,7 +21,8 @@ Orden aprobado:
 5. Validación funcional integral manual del bloque económico y del conjunto.
 
 No adelantar la validación manual integral. 4.2 (comisiones bancarias) está
-descartada; 4.4 aún no se inicia. VERI*FACTU y la revisión fiscal `a01729dbe348`
+descartada; el bloque económico previsto está implementado, pendiente de validación funcional manual integral.
+Se congela la incorporación de nuevas funcionalidades. La auditoría será el siguiente bloque y no se ha iniciado. VERI*FACTU y la revisión fiscal `a01729dbe348`
 siguen fuera de alcance. Los apartados históricos siguientes no alteran este orden.
 
 

@@ -110,8 +110,11 @@ class SettlementDocumentService:
             payload = dict(id=item.id, owner_id=item.owner_id, identity=header, legacy_identity=legacy,
                            start=str(item.period_start), end=str(item.period_end), closed_at=str(item.closed_at),
                            rows=rows, totals=item.snapshot['totals'], payouts=payout_rows, paid=str(paid),
+                           loss_regularizations=[dict(incident_id=x['incident_id'],recognized=x['recognized'],current=x['current'],decisions=[dict(id=d['id'],recovery_id=d['recovery_id'],owner_id=d['owner_id'],loss_id=d['loss_id'],amount=str(d['amount']),reinstated=d['after_state']['reinstated']) for d in x['decisions'] if d['owner_id']==item.owner_id]) for x in balance['recognized_losses'] if any(d['owner_id']==item.owner_id for d in x['decisions'])],
                            recoveries=recovery_details, incidents=balance['incidents'], pending_recovery=str(balance['pending_recovery']), deficit=str(balance['deficit']), pending=str(balance['remaining']), compensated=str(balance['compensated']), compensations=compensation_rows, gross_paid=str(balance['gross_paid']), returned=str(balance['returned']),
                            returns=[dict(id=r.id, payout_id=r.payout_id, date=str(r.effective_date), amount=str(r.amount), account_suffix=r.receiving_account_suffix) for r in balance['returns']])
+            if not payload['loss_regularizations']:
+                payload.pop('loss_regularizations')
             digest = sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
             from backend.services.settlement_pdf import render_settlement_pdf, RENDERER_VERSION
             for artifact in previous:

@@ -20,10 +20,12 @@ class OwnerLossCompensationService:
         # The responsible owner can differ from the original settlement owner.
         auth = list(db.scalars(select(Authorization).where(Authorization.incident_id == incident_id).order_by(Authorization.id)))
         apps = list(db.scalars(select(Application).where(Application.authorization_id.in_({a.id for a in auth})).order_by(Application.id)))
-        used = {a.id: sum((x.amount for x in apps if x.authorization_id == a.id), Decimal('0')) for a in auth}
+        from backend.services.owner_recovery_adjustment_state import adjustment_state, net_application, effective_limit
+        adjustment = adjustment_state(db, incident_id)
+        used = {a.id: sum((net_application(x, adjustment) for x in apps if x.authorization_id == a.id), Decimal('0')) for a in auth}
         owner_ids = {x['owner_id'] for x in view['loss']['responsibilities'] if x['responsible'] == 'owner'}
         settlements = list(db.scalars(select(OwnerSettlement).where(OwnerSettlement.status == 'closed', OwnerSettlement.owner_id.in_(owner_ids)).order_by(OwnerSettlement.id)))
-        return dict(**view, authorizations=auth, applications=apps, used=used, settlements=settlements)
+        return dict(**view, authorizations=auth, applications=apps, used=used, adjustments=adjustment, net_apps={a.id:net_application(a,adjustment) for a in apps}, limits={a.id:effective_limit(a,adjustment) for a in auth}, settlements=settlements)
 
     def normalized(self, **v):
         mode = v.get('mode')
@@ -57,7 +59,7 @@ class OwnerLossCompensationService:
             responsible = db.scalar(select(Loss).where(Loss.loss_id == loss.id)) or loss
             if responsible.responsible != 'owner' or not responsible.agreement.strip(): raise ValueError('Se requiere responsabilidad del propietario con acuerdo documentado.')
             owner_id = responsible.responsible_owner_id
-            if amount > responsible.amount: raise ValueError('La autorización supera la responsabilidad reconocida.')
+            if amount > Decimal(next(x['residual'] for x in view['loss']['responsibilities'] if x['loss_id']==loss.id)): raise ValueError('La autorización supera la responsabilidad reconocida.')
             agreement_key = fingerprint(' '.join(unicodedata.normalize('NFKC', v['agreement_reference']).casefold().split()))
             if db.scalar(select(Authorization.id).where((Authorization.loss_id == loss.id) | (Authorization.agreement_key == agreement_key))):
                 raise ValueError('La pérdida o el acuerdo ya tienen una autorización. No se duplican acuerdos globales.')
@@ -71,7 +73,7 @@ class OwnerLossCompensationService:
             if responsible.responsible != 'owner' or responsible.responsible_owner_id != owner_id or not responsible.agreement.strip(): raise ValueError('Responsabilidad incompatible.')
             if v['settlement_id'] not in authorization.settlement_ids: raise ValueError('La liquidación no está comprendida en el acuerdo.')
             settlements = [db.get(OwnerSettlement, v['settlement_id'])]
-            authorized = authorization.amount; used = view['used'][authorization.id]
+            authorized = view['limits'][authorization.id]; used = view['used'][authorization.id]
             if amount > authorized - used: raise ValueError('Importe superior al acuerdo disponible; no puede aplicarse dos veces.')
             agreement_key = authorization.agreement_key
         if not settlements or any(s is None or s.status != 'closed' or s.owner_id != owner_id for s in settlements):

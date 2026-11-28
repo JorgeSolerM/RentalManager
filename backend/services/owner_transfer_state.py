@@ -50,14 +50,21 @@ def incident_effects(db, owner_id, settlement_id):
     blockers.extend(compensation['blockers'])
     raw=lambda x:{c.name:getattr(x,c.name) for c in x.__table__.columns}
     return dict(compensation=compensation,losses=losses,loss=loss,credited_loss=credited_loss,restored=restored,extra=extra,pending=pending,blockers=blockers,rows=rows,
-        fingerprint_state=[*compensation['fingerprint_state'],*[raw(x) for x in incidents],*[raw(x) for x in outflows.values()],*[raw(x) for x in operations],*[raw(x) for x in recovery_rows],*[raw(x) for x in recovery_audit],*[raw(x) for x in regularizations]])
+        fingerprint_state=[losses,*compensation['fingerprint_state'],*[raw(x) for x in incidents],*[raw(x) for x in outflows.values()],*[raw(x) for x in operations],*[raw(x) for x in recovery_rows],*[raw(x) for x in recovery_audit],*[raw(x) for x in regularizations]])
 
 
-def recovery_state(db):
+def recovery_state(db, incident_ids=None):
     from backend.models.owner_transfer_recovery import OwnerTransferRecovery, OwnerRecoveryAttribution, OwnerRecoveryReturnLink
-    recoveries=list(db.scalars(select(OwnerTransferRecovery).order_by(OwnerTransferRecovery.id)))
-    audit=list(db.scalars(select(OwnerRecoveryAttribution).order_by(OwnerRecoveryAttribution.id)))
+    query=select(OwnerTransferRecovery)
+    if incident_ids is not None:query=query.where(OwnerTransferRecovery.incident_id.in_(incident_ids))
+    recoveries=list(db.scalars(query.order_by(OwnerTransferRecovery.id)))
+    if incident_ids is not None and not incident_ids:return recoveries,{},[]
+    attribution_query=select(OwnerRecoveryAttribution)
+    if incident_ids is not None:attribution_query=attribution_query.where(OwnerRecoveryAttribution.recovery_id.in_([r.id for r in recoveries]))
+    audit=list(db.scalars(attribution_query.order_by(OwnerRecoveryAttribution.id)))
     parts={r.id:r.allocations for r in recoveries}
     for op in audit:parts[op.recovery_id]=op.allocations
-    links=list(db.scalars(select(OwnerRecoveryReturnLink).order_by(OwnerRecoveryReturnLink.id)))
+    links_query=select(OwnerRecoveryReturnLink)
+    if incident_ids is not None:links_query=links_query.where(OwnerRecoveryReturnLink.incident_id.in_(incident_ids))
+    links=list(db.scalars(links_query.order_by(OwnerRecoveryReturnLink.id)))
     return recoveries,parts,[*audit,*links]
