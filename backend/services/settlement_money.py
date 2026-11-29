@@ -70,15 +70,37 @@ def split_money(amount, shares):
             or any(value <= ZERO for _, value in shares)
             or sum((value for _, value in shares), ZERO) != Decimal("100.00")):
         raise ValueError("La titularidad debe ser inequívoca y sumar el 100 %.")
+    return _split_cents(amount, [(owner, int(value * 100)) for owner, value in shares])
+
+
+def _split_cents(amount, weights):
+    """Integer largest remainders; ties keep ascending owner id."""
+    total = sum(weight for _, weight in weights)
     cents = int(abs(amount) * 100)
-    raw = [(owner, Decimal(cents) * value / 100) for owner, value in shares]
-    units = {owner: int(value) for owner, value in raw}
-    remainder = cents - sum(units.values())
-    ranked = sorted(raw, key=lambda item: (-(item[1] - int(item[1])), item[0]))
-    for owner, _ in ranked[:remainder]:
+    if not total:
+        if cents:
+            raise ValueError('No queda importe atribuible.')
+        return {owner: ZERO for owner, _ in weights}
+    parts = [(owner, *divmod(cents * weight, total)) for owner, weight in weights]
+    units = {owner: quotient for owner, quotient, _ in parts}
+    for owner, _, _ in sorted(parts, key=lambda row: (-row[2], row[0]))[:cents - sum(units.values())]:
         units[owner] += 1
-    sign = Decimal("-1") if amount < ZERO else Decimal("1")
-    return {owner: (Decimal(value) * CENT * sign) for owner, value in units.items()}
+    sign = Decimal('-1') if amount < ZERO else Decimal('1')
+    return {owner: Decimal(value) * CENT * sign for owner, value in units.items()}
+
+
+def split_refund(amount, remaining):
+    """Return only cents still attributed to each original owner.
+
+    Sequential refunds use their immutable insertion order. Reusing the same
+    remainder rule on residual cents conserves every movement and exhausts
+    each owner's original attribution exactly on full refund.
+    """
+    amount = money(amount)
+    weights = sorted((owner, int(money(value) * 100)) for owner, value in remaining.items())
+    if amount > sum((Decimal(weight) * CENT for _, weight in weights), ZERO):
+        raise ValueError('La devolución supera la atribución original pendiente.')
+    return _split_cents(amount, weights)
 
 
 @dataclass(frozen=True)

@@ -22,7 +22,7 @@ from backend.models.owner_settlement import (
 )
 from backend.services.expense_service import fingerprint, request_id
 from backend.services.financial_transaction import financial_transaction
-from backend.services.settlement_money import ZERO, money, percentage_fee, split_money, distribute_custody, settlement_totals
+from backend.services.settlement_money import ZERO, money, percentage_fee, split_money, split_refund, distribute_custody, settlement_totals
 
 
 def now():
@@ -220,19 +220,55 @@ class OwnerSettlementService:
         if payment.lifecycle != "posted":
             return {}
         key = f"expense:{payment.id}"
-        frozen = next((l.snapshot["distribution"] for l in all_lines if l.source_key == key), None)
-        if frozen is not None:
-            return frozen
-        if payment.direction == "reversal":
+        def frozen_split(source_key):
+            copies = [l.snapshot['distribution'] for l in all_lines if l.source_key == source_key]
+            if copies and any(row != copies[0] for row in copies):
+                raise ValueError('Atribuciones históricas de gasto incompatibles.')
+            return copies[0] if copies else None
+
+        def checked(distribution, total):
+            amounts = {owner: money(row['amount'], signed=True) for owner, row in distribution.items()}
+            if (sum(amounts.values(), ZERO) != total or any(v * total < ZERO for v in amounts.values())
+                    or any(money(distribution[o]['manager'], signed=True) != (v if payment.paid_by == 'manager' else ZERO)
+                           for o, v in amounts.items())):
+                raise ValueError('Reparto de gasto incoherente con el movimiento original.')
+            return amounts
+
+        if payment.direction == 'reversal':
             original = db.get(ExpensePayment, payment.corrects_id)
+            if original is None or original.direction != 'payment' or original.lifecycle != 'posted':
+                raise ValueError('Devolución sin pago original válido.')
             source = self._expense_distribution(db, original, all_lines)
-            # Preserve original attribution; partial reversals use cents and
-            # original percentages, never current ownership.
-            shares = [(int(owner), row["percentage"]) for owner, row in source.items()]
-            amounts = split_money(-payment.amount, shares)
-            return {owner: {**row, "amount": str(amounts[int(owner)]),
-                    "manager": str(amounts[int(owner)] if original.paid_by == "manager" else ZERO),
-                    "reversal_of": f"expense:{original.id}"} for owner, row in source.items()}
+            if not source:
+                return {}
+            remaining = checked(source, original.amount)
+            reversals = db.scalars(select(ExpensePayment).where(
+                ExpensePayment.corrects_id == original.id, ExpensePayment.direction == 'reversal',
+                ExpensePayment.lifecycle == 'posted', ExpensePayment.id <= payment.id).order_by(ExpensePayment.id))
+            result = None
+            for reversal in reversals:
+                if (reversal.expense_id != original.expense_id or reversal.paid_by != original.paid_by
+                        or reversal.paid_by_owner_id != original.paid_by_owner_id):
+                    raise ValueError('La devolución altera la atribución del pago original.')
+                result = frozen_split(f'expense:{reversal.id}')
+                if result is None:
+                    amounts = split_refund(reversal.amount, {int(o): v for o, v in remaining.items()})
+                    result = {o: {**row, 'amount': str(-amounts[int(o)]),
+                        'manager': str(-amounts[int(o)] if original.paid_by == 'manager' else ZERO),
+                        'reversal_of': f'expense:{original.id}'} for o, row in source.items()}
+                if set(result) != set(source) or any(
+                        result[o].get(field) != source[o].get(field)
+                        for o in source for field in ('property_id', 'ownership_id', 'percentage', 'paid_by', 'paid_by_owner_id')):
+                    raise ValueError('La devolución cambia la atribución original.')
+                amounts = checked(result, -reversal.amount)
+                remaining = {o: money(v + amounts[o]) for o, v in remaining.items()}
+            if result is None:
+                raise ValueError('Devolución no contabilizada.')
+            return result
+        frozen = frozen_split(key)
+        if frozen is not None:
+            checked(frozen, payment.amount)
+            return frozen
         expense = db.get(Expense, payment.expense_id)
         if expense.borne_by != "owner" or expense.lifecycle != "posted":
             return {}

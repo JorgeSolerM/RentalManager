@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.services.financial_transaction import financial_transaction
 from backend.core.business_time import business_today
 from backend.core.financial_policy import (
     DEFAULT_CURRENCY,
@@ -201,115 +202,86 @@ class FinancialService:
         if self.repository.overlapping_confirmed_terms(db, terms): return self._fail(db, "financial_terms_overlap")
         terms.status = "confirmed"; terms.confirmed_at = self._now(); db.commit(); return OperationResult(success=True, data=terms)
 
-    def generate_booking_charges(
-        self,
-        db: Session,
-        booking_id: int,
-        terms_id: int,
-        *,
-        include_deposit: bool = False,
-    ):
-        booking = db.get(Booking, booking_id)
-        terms = self.repository.get_terms(db, terms_id)
-        if booking is None:
-            return self._fail(db, "booking_not_found")
-        if terms is None or terms.booking_id != booking_id or terms.status != "confirmed":
-            return self._fail(db, "financial_terms_not_confirmed")
-        if len(self.repository.list_terms(db, booking_id)) > 1:
-            return self._fail(db, "financial_multiple_terms_not_supported")
-        try:
-            preview = self.preview_for_booking(
-                booking, terms, include_deposit=include_deposit
-            )
-            existing = self.repository.charge_generation_keys(db, booking_id)
-            created = []
-            for row in preview:
-                if row.generation_key in existing:
-                    continue
-                charge = BookingCharge(
-                    booking_id=booking_id,
-                    financial_terms_id=terms.id,
-                    type=row.type,
-                    direction="debit",
-                    concept=row.concept,
-                    service_period_start=row.service_period_start,
-                    service_period_end=row.service_period_end,
-                    due_date=row.due_date,
-                    amount=row.amount,
-                    currency=row.currency,
-                    lifecycle="draft",
-                    generation_key=row.generation_key,
-                )
-                db.add(charge)
-                created.append(charge)
-            db.commit()
-            return OperationResult(success=True, data=created)
-        except ValueError as error:
-            return self._fail(db, str(error))
-        except IntegrityError:
-            return self._fail(db, "charge_duplicate_or_invalid")
+    @staticmethod
+    def plan_signature(row):
+        return tuple(str(getattr(row, key)) for key in (
+            'type', 'concept', 'service_period_start', 'service_period_end',
+            'due_date', 'amount', 'currency', 'generation_key'))
 
-    def regenerate_draft_charges(
-        self,
-        db: Session,
-        booking_id: int,
-        terms_id: int,
-        *,
-        include_deposit: bool = False,
-    ):
+    def checked_plan(self, db, booking_id, terms_id=None, *, include_deposit=True, ignore_drafts=False):
+        """Validate generated rows against the live plan, without rewriting history.
+
+        Writers call this after acquiring financial_transaction's write lock.
+        Manual non-generated charges remain outside the recurring plan.
+        """
         booking = db.get(Booking, booking_id)
-        terms = self.repository.get_terms(db, terms_id)
+        versions = self.repository.list_terms(db, booking_id)
         if booking is None:
-            return self._fail(db, "booking_not_found")
-        if terms is None or terms.booking_id != booking_id or terms.status != "confirmed":
-            return self._fail(db, "financial_terms_not_confirmed")
-        if len(self.repository.list_terms(db, booking_id)) > 1:
-            return self._fail(db, "financial_multiple_terms_not_supported")
+            raise ValueError('booking_not_found')
+        if len(versions) > 1:
+            raise ValueError('financial_multiple_terms_not_supported')
+        if not versions:
+            raise ValueError('financial_terms_not_confirmed')
+        terms = versions[0]
+        if terms_id is not None and terms.id != terms_id:
+            raise ValueError('financial_terms_not_confirmed')
+        rows = self.preview_for_booking(booking, terms, include_deposit=include_deposit)
+        expected = {r.generation_key: r for r in rows}
+        existing = {c.generation_key: c for c in self.repository.list_charges(db, booking_id) if c.generation_key is not None}
+        for key, charge in existing.items():
+            if ignore_drafts and charge.lifecycle == 'draft':
+                continue
+            if (key not in expected or charge.lifecycle == 'void' or charge.direction != 'debit'
+                    or charge.financial_terms_id != terms.id
+                    or self.plan_signature(charge) != self.plan_signature(expected[key])):
+                raise ValueError('Existen cargos que no coinciden con el plan revisado. Revise explícitamente los borradores o las correcciones; no se ha modificado ningún cargo.')
+        return rows, existing
+
+    def _generate_drafts(self, db, booking_id, terms_id, include_deposit, regenerate):
         try:
-            preview = self.preview_for_booking(
-                booking, terms, include_deposit=include_deposit
-            )
-            for charge in self.repository.draft_generated_charges(db, booking_id):
-                db.delete(charge)
-            db.flush()
-            existing = self.repository.charge_generation_keys(db, booking_id)
-            created = []
-            for row in preview:
-                if row.generation_key in existing:
-                    continue
-                charge = BookingCharge(
-                    booking_id=booking_id,
-                    financial_terms_id=terms.id,
-                    type=row.type,
-                    direction="debit",
-                    concept=row.concept,
-                    service_period_start=row.service_period_start,
-                    service_period_end=row.service_period_end,
-                    due_date=row.due_date,
-                    amount=row.amount,
-                    currency=row.currency,
-                    lifecycle="draft",
-                    generation_key=row.generation_key,
-                )
-                db.add(charge)
-                created.append(charge)
-            db.commit()
+            with financial_transaction(db):
+                rows, existing = self.checked_plan(db, booking_id, terms_id, ignore_drafts=regenerate)
+                if regenerate:
+                    for charge in self.repository.draft_generated_charges(db, booking_id):
+                        db.delete(charge)
+                    db.flush()
+                    existing = {k: c for k, c in existing.items() if c.lifecycle != 'draft'}
+                created = []
+                for row in rows:
+                    if row.generation_key in existing or (row.type == 'security_deposit' and not include_deposit):
+                        continue
+                    charge = BookingCharge(booking_id=booking_id, financial_terms_id=terms_id,
+                        direction='debit', lifecycle='draft', **{key: getattr(row, key) for key in (
+                            'type', 'concept', 'service_period_start', 'service_period_end',
+                            'due_date', 'amount', 'currency', 'generation_key')})
+                    db.add(charge)
+                    created.append(charge)
             return OperationResult(success=True, data=created)
         except ValueError as error:
             return self._fail(db, str(error))
         except IntegrityError:
-            return self._fail(db, "charge_duplicate_or_invalid")
+            return self._fail(db, 'charge_duplicate_or_invalid')
+
+    def generate_booking_charges(self, db, booking_id, terms_id, *, include_deposit=False):
+        return self._generate_drafts(db, booking_id, terms_id, include_deposit, False)
+
+    def regenerate_draft_charges(self, db, booking_id, terms_id, *, include_deposit=False):
+        return self._generate_drafts(db, booking_id, terms_id, include_deposit, True)
 
     def post_generated_drafts(self, db: Session, booking_id: int):
-        charges = self.repository.draft_generated_charges(db, booking_id)
-        if not charges:
-            return self._fail(db, "financial_no_draft_charges")
-        now = self._now()
-        for charge in charges:
-            charge.lifecycle = "posted"
-            charge.posted_at = now
-        db.commit()
-        return OperationResult(success=True, data=charges)
+        try:
+            with financial_transaction(db):
+                self.checked_plan(db, booking_id)
+                charges = self.repository.draft_generated_charges(db, booking_id)
+                if not charges:
+                    raise ValueError('financial_no_draft_charges')
+                now = self._now()
+                for charge in charges:
+                    charge.lifecycle = 'posted'
+                    charge.posted_at = now
+            return OperationResult(success=True, data=charges)
+        except ValueError as error:
+            return self._fail(db, str(error))
 
     def generation_state(
         self,
@@ -320,25 +292,28 @@ class FinancialService:
         if terms is None or terms.status != "confirmed":
             return {"drafts_stale": False, "posted_mismatch": False}
         expected = {
-            row.generation_key
+            row.generation_key: row
             for row in self.preview_for_booking(
                 booking, terms, include_deposit=True
             )
         }
         charges = self.repository.list_charges(db, booking.id)
-        generated = [charge for charge in charges if charge.generation_key]
+        generated = [charge for charge in charges if charge.generation_key is not None]
         expected_rent = {key for key in expected if key.startswith("rent:")}
         draft_rent = {
             charge.generation_key
             for charge in generated
             if charge.lifecycle == "draft" and charge.type == "rent"
         }
+        def mismatches(charge):
+            row = expected.get(charge.generation_key)
+            return (row is None or charge.financial_terms_id != terms.id
+                    or charge.direction != "debit" or self.plan_signature(charge) != self.plan_signature(row))
         return {
-            "drafts_stale": bool(draft_rent) and draft_rent != expected_rent,
+            "drafts_stale": (bool(draft_rent) and draft_rent != expected_rent) or any(
+                charge.lifecycle == "draft" and mismatches(charge) for charge in generated),
             "posted_mismatch": any(
-                charge.lifecycle == "posted" and charge.generation_key not in expected
-                for charge in generated
-            ),
+                charge.lifecycle == "posted" and mismatches(charge) for charge in generated),
         }
 
     def supersede_terms(self, db: Session, terms_id: int, effective_from: date, monthly_rent, **kwargs):
@@ -383,9 +358,18 @@ class FinancialService:
         except ValueError as error: return self._fail(db, str(error))
 
     def post_charge(self, db, charge_id):
-        charge = self.repository.get_charge(db, charge_id)
-        if charge is None or charge.lifecycle != "draft": return self._fail(db, "charge_not_draft")
-        charge.lifecycle="posted"; charge.posted_at=self._now(); db.commit(); return OperationResult(success=True, data=charge)
+        try:
+            with financial_transaction(db):
+                charge = self.repository.get_charge(db, charge_id)
+                if charge is None or charge.lifecycle != 'draft':
+                    raise ValueError('charge_not_draft')
+                if charge.generation_key is not None:
+                    self.checked_plan(db, charge.booking_id)
+                charge.lifecycle = 'posted'
+                charge.posted_at = self._now()
+            return OperationResult(success=True, data=charge)
+        except ValueError as error:
+            return self._fail(db, str(error))
 
     def void_charge(self, db, charge_id, reason):
         charge = self.repository.get_charge(db, charge_id)
