@@ -51,7 +51,7 @@ def expense_list(request: Request, db=Depends(get_db)):
 
 @router.get("/expenses/new")
 def expense_new(request: Request, db=Depends(get_db)):
-    return page(request, db, "expense_new", values={'provider_id':request.query_params.get('provider_id','')})
+    return page(request, db, "expense_new", values={'provider_id':request.query_params.get('provider_id',''), 'request_key':str(uuid4())})
 
 
 def expense_ownership_info(db, property_id, economic_date):
@@ -82,7 +82,7 @@ async def expense_create(request: Request, db=Depends(get_db)):
             if not f.get('owner_id'):
                 raise ValueError('Seleccione el propietario específico.')
             owner_id = int(f['owner_id'])
-        item = expenses.create(db, property_id=int(f["property_id"]), category_id=int(f["category_id"]),
+        item = expenses.create(db, request_key=str(f.get('request_key','')), property_id=int(f["property_id"]), category_id=int(f["category_id"]),
             expense_date=date.fromisoformat(f["expense_date"]), concept=f["concept"], base_amount=f["base_amount"],
             vat_rate=f["vat_rate"], withholding_rate=f["withholding_rate"],
             owner_id=owner_id, borne_by=f.get('borne_by','owner'), notes=f.get("notes"),

@@ -160,11 +160,13 @@ class FeeInvoiceService:
             view=deepcopy(view);view.update(number=number,issued_at=stamp.isoformat(),document_type='F1')
             view['qr_url']=test_qr_url(issuer_nif=view['issuer']['tax_id'],number=number,issue_date=invoice.issue_date,
                                        gross_invoice_total=view['gross_invoice_total'])
-            invoice.number=number;invoice.status='issued';invoice.issued_at=stamp.replace(tzinfo=None);invoice.snapshot=view
             for source in view['lines']:
                 line=ManagementFeeInvoiceLine(invoice_id=invoice.id,property_id=source['property_id'],snapshot=source)
                 db.add(line);db.flush()
                 db.add(ManagementFeeInvoiceSource(line_id=line.id,source_id=source['source_id']))
+            db.flush() # Complete economic lines before sealing the issued document.
+            invoice.number=number;invoice.issued_at=stamp.replace(tzinfo=None);invoice.snapshot=view
+            invoice.status='issued';db.flush()
             identity=view['issuer'];system=identity['system']
             chain_key=f"{identity['tax_id']}|{system['id']}|{system['installation']}|test"
             chain=db.get(FiscalChainState,chain_key)

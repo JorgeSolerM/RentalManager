@@ -26,7 +26,7 @@ def setup(db_session,monkeypatch):
 def values(setup,**extra):
     prop,a,b,category=setup
     return dict(property_id=prop.id,category_id=category.id,expense_date=date(2026,9,1),concept='Gasto sintético',
-        base_amount='100',vat_rate='0',withholding_rate='0',**extra)
+        base_amount='100',vat_rate='0',withholding_rate='0',request_key=str(uuid4()),**extra)
 
 
 def test_provider_lifecycle_history_and_bank_privacy(db_session,setup,client):
@@ -123,7 +123,7 @@ def test_ownership_information_and_explicit_owner_gate(db_session,setup,client):
     data=values(setup);data['expense_date']='2026-09-01';data['owner_id']=a.id
     client.post('/expenses/new',data=data)
     assert db_session.scalar(select(Expense)).owner_id is None
-    data['imputation']='owner'
+    data['imputation']='owner';data['request_key']=str(uuid4())
     client.post('/expenses/new',data=data)
     assert list(db_session.scalars(select(Expense).order_by(Expense.id)))[-1].owner_id==a.id
 

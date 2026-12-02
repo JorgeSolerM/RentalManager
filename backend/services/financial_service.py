@@ -322,12 +322,13 @@ class FinancialService:
         if effective_from <= old.effective_from or effective_from.day != 1:
             return self._fail(db, "financial_terms_change_requires_full_month")
         try:
-            old.status = "superseded"; old.effective_until = effective_from
             new = BookingFinancialTerms(booking_id=old.booking_id, version=self.repository.next_terms_version(db, old.booking_id), effective_from=effective_from, monthly_rent=self._money(monthly_rent), currency=old.currency, usual_due_day=kwargs.get("usual_due_day", old.usual_due_day), deposit_agreed=self._money(kwargs.get("deposit_agreed", old.deposit_agreed)), status="confirmed", confirmed_at=self._now(), supersedes_id=old.id, notes=kwargs.get("notes"))
-            db.add(new); db.commit(); return OperationResult(success=True, data=new)
+            db.add(new); db.flush()
+            old.status = "superseded"; old.effective_until = effective_from
+            db.commit(); return OperationResult(success=True, data=new)
         except Exception: db.rollback(); raise
 
-    def create_charge(self, db: Session, booking_id: int, type: str, concept: str, due_date: date, amount, *, direction=None, currency=DEFAULT_CURRENCY, financial_terms_id=None, service_period_start=None, service_period_end=None, generation_key=None, corrects_charge_id=None, reason=None):
+    def create_charge(self, db: Session, booking_id: int, type: str, concept: str, due_date: date, amount, *, direction=None, currency=DEFAULT_CURRENCY, financial_terms_id=None, service_period_start=None, service_period_end=None, generation_key=None, corrects_charge_id=None, reason=None, _commit=True):
         valid = {"rent","security_deposit","reservation_deposit","utilities","extraordinary","discount","deposit_retention"}
         direction = direction or ("credit" if type == "discount" else "debit")
         if type not in valid or direction != ("credit" if type == "discount" else "debit"): return self._fail(db, "charge_invalid_type_or_direction")
@@ -341,7 +342,9 @@ class FinancialService:
         if corrects_charge_id and (corrected is None or corrected.booking_id != booking_id): return self._fail(db, "charge_correction_mismatch")
         try:
             charge = BookingCharge(booking_id=booking_id, financial_terms_id=financial_terms_id, type=type, direction=direction, concept=concept.strip(), due_date=due_date, amount=self._money(amount, allow_zero=False), currency=self._currency(currency), service_period_start=service_period_start, service_period_end=service_period_end, generation_key=generation_key, corrects_charge_id=corrects_charge_id, reason=reason)
-            db.add(charge); db.commit(); return OperationResult(success=True, data=charge)
+            db.add(charge)
+            db.commit() if _commit else db.flush()
+            return OperationResult(success=True, data=charge)
         except ValueError as error: return self._fail(db, str(error))
         except IntegrityError: return self._fail(db, "charge_duplicate_or_invalid")
 
@@ -439,7 +442,9 @@ class FinancialService:
         total=ZERO
         for allocation,payment in self.repository.allocations_for_charge(db,charge_id):
             if payment.lifecycle=="posted": total += allocation.amount if payment.direction=="receipt" else -allocation.amount
-        return total.quantize(CENT)
+        from backend.services.deposit_balance import deposit_effects
+        _, applied = deposit_effects(db, charge_id)
+        return (total-applied).quantize(CENT)
 
     def allocate(self, db, payment_id, charge_id, amount):
         payment=self.repository.get_payment(db,payment_id); charge=self.repository.get_charge(db,charge_id)
@@ -449,7 +454,7 @@ class FinancialService:
         except ValueError as error: return self._fail(db,str(error))
         if Decimal(self.repository.allocation_total_for_payment(db,payment_id)) + value > payment.amount: return self._fail(db,"payment_overallocated")
         allocated=self._charge_allocated(db,charge_id)
-        if payment.direction=="receipt" and value > charge.amount-allocated: return self._fail(db,"charge_overallocated")
+        if payment.direction=="receipt" and value > self.charge_balance(db,charge_id).outstanding_amount: return self._fail(db,"charge_overallocated")
         if payment.direction=="refund" and value > allocated: return self._fail(db,"refund_exceeds_allocated")
         try:
             allocation=PaymentAllocation(payment_id=payment_id,charge_id=charge_id,amount=value); db.add(allocation); db.commit(); return OperationResult(success=True,data=allocation)
@@ -459,6 +464,9 @@ class FinancialService:
         charge=self.repository.get_charge(db,charge_id)
         if charge is None: return None
         allocated=self._charge_allocated(db,charge_id); original=charge.amount if charge.direction=="debit" else -charge.amount
+        from backend.services.deposit_balance import deposit_effects
+        released, applied = deposit_effects(db, charge_id)
+        original -= released + applied
         outstanding=ZERO if charge.lifecycle=="void" else original-allocated
         status="void" if charge.lifecycle=="void" else ("credit" if charge.direction=="credit" else ("paid" if outstanding==ZERO else "partial" if allocated>ZERO else "unpaid"))
         return ChargeBalance(original.quantize(CENT),allocated,outstanding.quantize(CENT),status,bool(charge.lifecycle=="posted" and charge.direction=="debit" and outstanding>ZERO and charge.due_date < (today or business_today())))

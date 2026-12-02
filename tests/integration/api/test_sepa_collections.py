@@ -25,7 +25,8 @@ COLLECTION = date(2026, 9, 10)
 
 
 @pytest.fixture
-def scenario(db_session, tmp_path, monkeypatch):
+def scenario(db_session, tmp_path, monkeypatch, request):
+    period_override=getattr(request,"param",None)
     monkeypatch.setattr('backend.services.sepa_collection_service.business_today', lambda: COLLECTION)
     monkeypatch.setattr('backend.api.routers.collections.business_today', lambda: COLLECTION)
     owner, _, account, _, booking, person, _ = _scenario(db_session)
@@ -45,6 +46,9 @@ def scenario(db_session, tmp_path, monkeypatch):
     charges = []
     for kind, amount in (("rent", "400.00"), ("security_deposit", "400.00"), ("utilities", "25.30")):
         charge = finance.create_charge(db_session, booking.id, kind, "Alquiler & gastos ñ " + kind, PERIOD, amount).data
+        if period_override and kind=="rent":
+            charge.service_period_start,charge.service_period_end=period_override
+            db_session.commit()
         finance.post_charge(db_session, charge.id)
         charges.append(charge)
     return service, booking, profile, mandate, charges

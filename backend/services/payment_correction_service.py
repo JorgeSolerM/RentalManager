@@ -52,7 +52,7 @@ class PaymentCorrectionService:
                 blockers.append('Hay asignaciones incompatibles con la reserva o el estado de sus cargos.')
             balance = self.finance.charge_balance(db, charge.id)
             rows.append(dict(allocation=allocation, charge=charge, balance=balance))
-        assigned = sum((a.amount for a in allocations), ZERO)
+        assigned = self.finance.repository.allocation_total_for_payment(db, payment.id)
         if assigned > payment.amount:
             blockers.append('El cobro tiene asignaciones superiores al importe registrado.')
         return dict(payment=payment, blockers=list(dict.fromkeys(blockers)), rows=rows,
@@ -144,7 +144,6 @@ class PaymentCorrectionService:
                 raise ValueError('Los datos han cambiado. Revise nuevamente la corrección.')
             original = review['payment'];custody = review['custodies'][0]
             now = self.finance._now()
-            original.lifecycle = 'void';original.voided_at = now
             replacement = None
             if values['kind'] == 'replace':
                 replacement = Payment(booking_id=original.booking_id,effective_date=original.effective_date,
@@ -152,11 +151,6 @@ class PaymentCorrectionService:
                     external_reference=original.external_reference,notes=original.notes,
                     lifecycle='posted',posted_at=now,corrects_payment_id=original.id)
                 db.add(replacement);db.flush()
-                db.add(PaymentCustody(payment_id=replacement.id,actor=custody.actor,owner_id=custody.owner_id,
-                                     bank_account_id=custody.bank_account_id,amount=value))
-                for cid,assigned in review['revised']:
-                    if assigned > ZERO:
-                        db.add(PaymentAllocation(payment_id=replacement.id,charge_id=cid,amount=assigned))
             db.flush()
             operation = PaymentCorrectionOperation(request_key=key,original_payment_id=original.id,
                 replacement_payment_id=replacement.id if replacement else None,kind=values['kind'],reason=reason,
@@ -164,5 +158,15 @@ class PaymentCorrectionService:
                 distribution=[dict(charge_id=r['charge'].id,before=str(r['before']),after=str(r['after'])) for r in review['effects']],
                 custody_snapshot=dict(actor=custody.actor,owner_id=custody.owner_id,bank_account_id=custody.bank_account_id,
                                       before=str(custody.amount),after=str(value)))
-            db.add(operation)
+            db.add(operation); db.flush()
+            # SQL audit receipt atomically voids the original before allocations
+            # of the replacement are inserted; no transient double satisfaction.
+            db.refresh(original)
+            if replacement is not None:
+                db.add(PaymentCustody(payment_id=replacement.id,actor=custody.actor,owner_id=custody.owner_id,
+                                     bank_account_id=custody.bank_account_id,amount=value))
+                for cid,assigned in review['revised']:
+                    if assigned > ZERO:
+                        db.add(PaymentAllocation(payment_id=replacement.id,charge_id=cid,amount=assigned))
+            db.flush()
         return operation

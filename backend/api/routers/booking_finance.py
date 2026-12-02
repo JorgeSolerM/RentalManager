@@ -18,6 +18,7 @@ from backend.services.collection_plan_service import CollectionPlanService
 from backend.services.payment_assignment_service import PaymentAssignmentService
 from backend.services.payment_correction_service import PaymentCorrectionService
 from backend.services.financial_account_view import account_view, movement_label
+from backend.services.booking_economic_service import BookingEconomicService, KINDS
 
 
 router = APIRouter(prefix="/bookings")
@@ -94,6 +95,8 @@ def booking_finance(
         context={
             "request": request,
             "booking": booking,
+            "deposit_view": BookingEconomicService().deposits(db, booking_id),
+            "economic_kinds": KINDS,
             "terms_versions": terms_versions,
             "latest_terms": latest_terms,
             "confirmed_terms": confirmed_terms,
@@ -412,3 +415,39 @@ async def correct_payment(request:Request, booking_id:int, payment_id:int, actio
     except ValueError as exc:
         db.rollback()
         return correction_page(request,db,booking_id,payment_id,kind,values=values,error=str(exc),status=409)
+
+
+def economic_operation_page(request,db,booking_id,values,*,review=None,error=None,status_code=200):
+    if getattr(request.state,'admin_remote',False):
+        raise HTTPException(403,'Operación disponible únicamente en administración local.')
+    booking=_booking(db,booking_id)
+    finance=BookingEconomicService()
+    return templates.TemplateResponse(request=request,name='pages/booking_economic_operation.html',context=dict(
+        request=request,booking=booking,values=values,review=review,error=error,kinds=KINDS,
+        deposit_view=finance.deposits(db,booking_id),today=business_today(),
+        target_charges=[c for c in service.repository.list_charges(db,booking_id) if c.lifecycle=='posted'
+            and c.direction=='debit' and c.type not in ('security_deposit','reservation_deposit','deposit_retention')
+            and service.charge_balance(db,c.id).outstanding_amount>0]),status_code=status_code,
+        headers={'Cache-Control':'private, no-store'})
+
+@router.get('/{booking_id}/finance/operations/new')
+def new_economic_operation(request:Request,booking_id:int,kind:str='extraordinary',db:Session=Depends(get_db)):
+    if kind not in KINDS: raise HTTPException(400,'Operación no válida.')
+    return economic_operation_page(request,db,booking_id,dict(kind=kind,request_key=str(uuid4()),effective_date=str(business_today())))
+
+@router.post('/{booking_id}/finance/operations/{action}')
+async def submit_economic_operation(request:Request,booking_id:int,action:str,db:Session=Depends(get_db)):
+    if getattr(request.state,'admin_remote',False): raise HTTPException(403,'Modo consulta.')
+    values=dict(await request.form())
+    if action not in ('review','confirm'): raise HTTPException(404)
+    try:
+        if action=='review':
+            review=BookingEconomicService().preview(db,booking_id,values)
+            return economic_operation_page(request,db,booking_id,values,review=review)
+        BookingEconomicService().confirm(db,booking_id,values,request_key=values.get('request_key'),
+            expected=values.get('expected'),confirmed=values.get('confirmed')=='yes',money_moved=values.get('money_moved')=='yes')
+        return RedirectResponse(f'/bookings/{booking_id}/finance?operation_saved=1',303)
+    except (ValueError,SQLAlchemyError) as exc:
+        db.rollback()
+        message=str(exc) if isinstance(exc,ValueError) else 'La operación no es compatible con el historial o los saldos actuales. No se ha registrado ningún cambio.'
+        return economic_operation_page(request,db,booking_id,values,error=message,status_code=400)

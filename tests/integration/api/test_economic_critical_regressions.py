@@ -197,10 +197,11 @@ def test_inconsistent_historical_distribution_blocks_close(db_session,sample):
     source=s._expense_distribution(db_session,original,[])
     source[str(sample['a'].id)]['amount']='50.52'
     # Synthetic malformed legacy snapshot: never update an existing historical row.
-    legacy=OwnerSettlement(owner_id=sample['a'].id,period_start=date(2026,9,1),period_end=date(2026,10,1),status='closed',closed_at=datetime(2026,10,1),selection={},fingerprint='synthetic',snapshot={'totals':{'carry_forward':'0'}},request_key=str(uuid4()))
+    legacy=OwnerSettlement(owner_id=sample['a'].id,period_start=date(2026,9,1),period_end=date(2026,10,1),status='draft',closed_at=datetime(2026,10,1),selection={},fingerprint='synthetic',snapshot={'totals':{'carry_forward':'0'}},request_key=str(uuid4()))
     db_session.add(legacy);db_session.flush()
     db_session.add(OwnerSettlementLine(settlement_id=legacy.id,owner_id=sample['a'].id,property_id=exp.property_id,kind='expense',source_key=f'expense:{original.id}',expense_payment_id=original.id,amount=D('50.52'),fee_amount=D(0),snapshot={'distribution':source}))
     db_session.commit()
+    legacy.status='closed';db_session.commit() # Finish the legacy snapshot before it becomes immutable.
     assert s.preview(db_session,sample['b'].id,date(2026,9,1),date(2026,10,1),[exp.property_id])['errors']
     with pytest.raises(ValueError):s.close(db_session,target.id,target.fingerprint)
     db_session.refresh(target)

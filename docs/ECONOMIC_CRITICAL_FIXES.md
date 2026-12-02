@@ -54,3 +54,50 @@ Ninguna de estas diez incidencias se considera resuelta indirectamente. Se manti
 El respaldo local del despliegue conserva los cuatro archivos anteriores y una copia consistente de SQLite. Su ubicación y los informes completos permanecen en el expediente operativo privado `data/runtime/critical-deploy-20261129/`; no se publican bases, credenciales ni configuraciones privadas.
 
 No es necesario revertir esquema. Una reversión de código reintroduciría ambos defectos y requiere bloquear previamente las operaciones afectadas y autorización operativa. No restaurar automáticamente una base antigua: podría eliminar operaciones legítimas posteriores. Los históricos inconsistentes requieren revisión y corrección trazable, nunca redistribución automática. Este cierre no ejecuta reversión ni reinicio.
+
+
+## Candidato A-01, A-02 y M-01 — 29/11/2026, sin despliegue
+
+La implementación siguiente existe exclusivamente en el candidato aislado. No modifica el cierre productivo de C-01/C-02 ni autoriza el piloto. Los otros siete asuntos M-02 a M-06, B-01 y B-02 siguen abiertos. El 503 transitorio conserva causa no demostrada.
+
+### A-01: histórico SQL
+
+La revisión dirigida `7de4f691ab56`, hija exclusiva de `6cd3e580fa45`, añade 65 triggers. Conserva los 107 anteriores salvo `corrected_payment_immutable`, sustituido por la transición ligada a su auditoría: el esquema migrado queda en 171 triggers. Protege cargos contabilizados, cobros, asignaciones, gastos, pagos de gastos, configuración económica utilizada, custodia consumida, referencias bancarias e inserciones tardías de líneas en documentos cerrados. Conserva las protecciones ya existentes de pagos al propietario, devoluciones, recuperaciones, compensaciones, regularizaciones y registros de auditoría.
+
+Las correcciones de cobros/gastos y las asignaciones insertan primero una decisión con el estado anterior y posterior exactos. Los triggers realizan su transición en la misma sentencia; no existe un interruptor global para saltar defensas. El cierre de liquidaciones y la emisión de documentos insertan sus líneas antes de fijar el estado cerrado. No cambia el circuito fiscal, sus reglas ni su rama de migraciones.
+
+Las pruebas anteriores que preparaban escenarios alterando directamente movimientos contabilizados ahora crean el estado inicial correcto antes de contabilizar, o verifican el rechazo SQL cuando esa alteración es precisamente lo prohibido. Se conservan los resultados monetarios y no se ajustan las expectativas de los fallos preexistentes.
+
+Las pruebas de creación por metadata instalan el SQL de esta misma revisión mediante `tests/economic_schema.py`: se evita duplicar SQL productivo. En producción los triggers solo se instalan mediante migración autorizada, nunca al arrancar la aplicación.
+
+### A-02: cargos extraordinarios y fianzas
+
+Cuenta económica permite introducir concepto, importe, fecha, motivo y justificación; revisar, confirmar y consultar el historial del cargo extraordinario. Reutiliza BookingCharge, FinancialService y el circuito ordinario de cobros/asignaciones. El cargo no crea un cobro.
+
+Una única tabla estrecha, `booking_economic_operations`, registra decisiones inmutables y sus vínculos a cargos, asignaciones y pagos existentes. Es necesaria porque autorización, retención y aplicación no son movimientos bancarios y no caben correctamente como Payment. No se crean otra tesorería ni otra tabla de saldos.
+
+La constitución de la fianza se calcula a partir de las asignaciones originales, descontando devoluciones bancarias. La devolución voluntaria y la aplicación se muestran separadamente: no vuelven a exigir el cargo original. Pendiente de constituir = máximo(0, exigida − constituida); en custodia = constituida − devuelta voluntariamente − aplicada; pendiente de devolver = custodia − retención pendiente (incluye autorizaciones pendientes); disponible = custodia − autorización pendiente − retención pendiente. Una retención aplicada a una obligación reduce también la retención, sin nuevo cobro.
+
+Ejemplo independiente: fianza exigida/constituida 300 €, devolución voluntaria 100 € → pendiente de constituir 0 €, custodia 200 €, devuelto 100 €. Si solo estaban constituidos 200 €, devolver 100 € deja el pendiente original en 100 €, no 200 €. Retener 80 €, aplicarlos a un cargo de 80 € y devolver 220 € deja caja neta y cargo satisfecho en 80 €, sin saldo disponible ni deuda ficticia.
+
+Autorizar no mueve dinero. Registrar la devolución exige una autorización pendiente y confirmación de que el titular de la custodia ha efectuado la entrega real; RentalManager no ordena transferencias. Retener exige motivo y referencia documental. Cancelar autorización y liberar retención son decisiones adicionales, nunca borrados. Los límites se comprueban bajo BEGIN IMMEDIATE y de nuevo en SQL.
+
+La aplicación conserva la fecha del cobro original para la próxima liquidación elegible, como las asignaciones existentes. No cambia liquidaciones cerradas ni mueve su fecha retrospectivamente. Las fianzas ya consumidas en una liquidación se bloquean y requieren revisión independiente. Las devoluciones bancarias de fianzas con reservas activas exigen cancelar/liberar estas decisiones; una devolución bancaria real sí puede volver a dejar pendiente su constitución. No se confunde con una devolución voluntaria al terminar el alquiler.
+
+La custodia debe ser única e íntegra. No se automatizan custodias divididas, modificaciones de decisiones ya consumidas, conciliación bancaria ni cambios de renta multiversión. Los documentos justificativos se referencian como texto, sin nuevo gestor de adjuntos.
+
+### M-01: intención de alta de gasto
+
+Expense incorpora únicamente `request_key` y `fingerprint`. El formulario genera un UUID y lo conserva durante errores/reintentos. El servicio normaliza el contenido y crea de forma atómica con índice único parcial: misma clave y contenido devuelve el gasto existente; misma clave con otro contenido se rechaza; claves diferentes permiten dos gastos legítimos iguales. Las filas anteriores conservan NULL en ambas columnas, sin reconstrucción retroactiva de identidades. Los pagos de gastos mantienen su idempotencia propia.
+
+### Compatibilidad y validación
+
+Los nuevos formularios usan la protección CSRF compartida y request.state.admin_remote. En remoto no se renderizan acciones nuevas y el servidor rechaza tanto los formularios como los POST; no se amplían permisos. La interfaz reutiliza componentes móviles y no incorpora JavaScript ni dependencias externas.
+
+Pruebas: oráculos monetarios independientes, HTTP completo, envío real en navegador, SQL directo, transiciones auditadas, cierre/PDF, UUID concurrentes, exceso de fianza, devoluciones parciales/acumuladas, aplicación, rollback, migración y downgrade. Los resultados exactos, manifiesto SHA256, inventario SQL y guía sintética se conservan en el expediente aislado de esta corrección. La batería general se contrasta con el commit base; no se cambian expectativas de fallos abiertos.
+
+### Despliegue y reversión pendientes
+
+No ejecutar este candidato sin autorización y respaldo consistente. Antes del despliegue, comprobar HEAD, hashes y revisión económica exacta 6cd3e580fa45; el único destino permitido es 7de4f691ab56. No usar head/heads, stamp ni la rama fiscal. El preflight rechaza historial incompatible; no repara ni elimina filas para pasar.
+
+El downgrade conserva datos anteriores y rechaza eliminar decisiones o identidades nuevas: basta una fila en booking_economic_operations o un gasto con request_key para impedirlo. Sin nuevas operaciones se puede revertir dirigidamente a 6cd3e580fa45 y restaurar código compatible, tras comprobar que no hay escritores. Con operaciones posteriores, preservar la base vigente y preparar recuperación hacia delante; no restaurar automáticamente una copia antigua. La prueba aislada de error después del DDL demuestra rollback de esquema completo.

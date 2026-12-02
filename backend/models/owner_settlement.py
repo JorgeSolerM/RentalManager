@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, func, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database.base import Base
@@ -23,12 +23,15 @@ class ExpenseCategory(Base):
 class Expense(Base):
     __tablename__ = "expenses"
     __table_args__ = (
+        Index("uq_expenses_request_key","request_key",unique=True,sqlite_where=text("request_key IS NOT NULL")),
         CheckConstraint("total_amount > 0 AND base_amount >= 0 AND vat_amount >= 0 AND withholding_amount >= 0", name="ck_expense_money"),
         CheckConstraint("vat_rate >= 0 AND vat_rate <= 100 AND withholding_rate >= 0 AND withholding_rate <= 100", name="ck_expense_tax"),
         CheckConstraint("borne_by IN ('owner','manager','tenant','other')", name="ck_expense_bearer"),
         CheckConstraint("lifecycle IN ('posted','void')", name="ck_expense_lifecycle"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
+    request_key: Mapped[str | None] = mapped_column(String(36))
+    fingerprint: Mapped[str | None] = mapped_column(String(64))
     property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="RESTRICT"), index=True)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id", ondelete="RESTRICT"))
     category_id: Mapped[int] = mapped_column(ForeignKey("expense_categories.id", ondelete="RESTRICT"))

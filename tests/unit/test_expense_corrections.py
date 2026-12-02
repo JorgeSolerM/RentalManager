@@ -118,12 +118,14 @@ def test_transaction_rollback(db_session,expense,kind,model):
     assert not service.history(db_session,expense.id)
 
 def test_unaudited_void_and_cross_expense(db_session,expense):
-    p=pay(db_session,expense);p.lifecycle='void';db_session.commit()
+    # Legacy invalid record is inserted in its initial state; posted rows can no longer be edited.
+    p=ExpensePayment(expense_id=expense.id,amount=100,effective_date=date(2026,9,1),direction='payment',method='cash',paid_by='manager',lifecycle='void',request_key=str(uuid4()),fingerprint='0'*64)
+    db_session.add(p);db_session.commit()
     with pytest.raises(ValueError,match='auditoría'):act(db_session,expense)
     with pytest.raises(LookupError):service.form(db_session,expense.id,'payment_void',2147483647)
 
 def test_category_tax_and_original_references(db_session,expense):
-    expense.vat_rate=21;expense.withholding_rate=15;expense.vat_amount=63;expense.withholding_amount=45;expense.total_amount=318;expense.notes='Documento sintético';db_session.commit()
+    expense=ExpenseService().create(db_session,property_id=expense.property_id,category_id=expense.category_id,expense_date=expense.expense_date,concept=expense.concept,base_amount='300',vat_rate='21',withholding_rate='15',notes='Documento sintético')
     category=ExpenseCategory(code='inactive',name='Histórica',active=False);db_session.add(category);db_session.commit()
     with pytest.raises(ValueError,match='inactiva'):act(db_session,expense,'correct',base_amount='400',concept='Nuevo',category_id=category.id)
     op=act(db_session,expense,'correct',**correction(expense,'400'))

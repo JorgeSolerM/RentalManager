@@ -124,7 +124,11 @@ def test_affected_charges_block_without_deleting(db_session,booking,lifecycle,pa
     c=charge(db_session,booking,lifecycle=lifecycle)
     if paid!='0':
         p=Payment(booking_id=booking.id,effective_date=TODAY,amount=Decimal(paid),direction='receipt',method='cash',lifecycle='posted',posted_at=datetime(2026,10,13))
-        db_session.add(p);db_session.flush();db_session.add(PaymentAllocation(payment_id=p.id,charge_id=c.id,amount=Decimal(paid)));db_session.commit()
+        db_session.add(p);db_session.flush();db_session.add(PaymentAllocation(payment_id=p.id,charge_id=c.id,amount=Decimal(paid)))
+        if lifecycle=='draft':
+            with pytest.raises(IntegrityError):db_session.commit()
+            db_session.rollback() # A-01 rejects this formerly possible inconsistent state.
+        else:db_session.commit()
     v=preview(db_session,booking)
     assert v['affected_charges']==[c.id] and v['blockers']
     with pytest.raises(ValueError):finish(db_session,booking)
@@ -229,6 +233,7 @@ def test_conflicting_booking_is_reported_and_never_modified(db_session,booking):
     assert other.check_out==date(2026,10,20) and booking.check_out==END
 
 
+@pytest.mark.parametrize('scenario',[(date(2026,11,1),date(2026,12,1))],indirect=True)
 @pytest.mark.parametrize('state',['prepared','exported','presented'])
 def test_sepa_incompatible_preserves_instruction_and_artifact(db_session,scenario,monkeypatch,state):
     from tests.integration.api.test_sepa_collections import create
@@ -238,7 +243,6 @@ def test_sepa_incompatible_preserves_instruction_and_artifact(db_session,scenari
     batch=create(db_session,scenario)
     if state in {'exported','presented'}:service.export(db_session,batch.id)
     if state=='presented':service.present(db_session,batch.id)
-    charges[0].service_period_start=date(2026,11,1);charges[0].service_period_end=date(2026,12,1);db_session.commit()
     artifact=db_session.scalar(select(SepaExportArtifact));saved_hash=artifact.sha256 if artifact else None
     v=preview(db_session,b)
     assert v['affected_debits'] and any('SEPA' in e for e in v['blockers'])

@@ -96,7 +96,9 @@ def test_missing_payment_404_without_amount(client,sample,action):
 def test_http_void_blockers(client,db_session,sample,blocker):
     b,p,c=sample
     if blocker=='custody':db_session.delete(db_session.scalar(select(PaymentCustody).where(PaymentCustody.payment_id==p.id)))
-    elif blocker=='sepa':p.method='sepa_direct_debit'
+    elif blocker=='sepa':
+        p=Payment(booking_id=b.id,amount=600,effective_date=p.effective_date,direction='receipt',method='sepa_direct_debit',lifecycle='posted',posted_at=p.posted_at)
+        db_session.add(p);db_session.flush();db_session.add(PaymentCustody(payment_id=p.id,actor='manager',amount=600))
     else:db_session.add(Payment(booking_id=b.id,amount=10,effective_date=p.effective_date,lifecycle='posted',posted_at=p.posted_at,direction='refund',method='cash',corrects_payment_id=p.id))
     db_session.commit()
     url=f'/bookings/{b.id}/finance/payments/{p.id}/correction'

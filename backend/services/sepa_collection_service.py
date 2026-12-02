@@ -426,6 +426,10 @@ class SepaCollectionService:
                     raise ValueError('Solo se devuelve un adeudo efectivamente cobrado y no devuelto.')
                 if returned_on < original.effective_date:
                     raise ValueError('La devolución no puede ser anterior al cobro original.')
+                from backend.services.booking_economic_service import BookingEconomicService
+                deposits = BookingEconomicService().deposits(db, original.booking_id)
+                if any(row['payment'].id == original.id and (row['authorized'] or row['retained']) for row in deposits['rows']):
+                    raise ValueError('Cancele las autorizaciones y libere las retenciones pendientes de esta fianza antes de registrar la devolución bancaria.')
                 pairs = list(db.scalars(select(PaymentAllocation).where(PaymentAllocation.payment_id == original.id)))
                 if {a.charge_id:a.amount for a in pairs} != {a.charge_id:a.amount for a in debit.allocations} or sum(a.amount for a in pairs) != original.amount:
                     raise ValueError('Las asignaciones originales requieren revisión antes de devolver.')

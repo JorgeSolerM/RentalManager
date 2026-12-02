@@ -118,7 +118,9 @@ def test_blockers(db_session,sample,mode):
     b,p,c=sample;custody=db_session.scalar(select(PaymentCustody).where(PaymentCustody.payment_id==p.id))
     if mode=='missing':db_session.delete(custody)
     elif mode=='mismatch':custody.amount=599
-    elif mode=='sepa':p.method='sepa_direct_debit'
+    elif mode=='sepa':
+        p=Payment(booking_id=b.id,amount=600,effective_date=p.effective_date,direction='receipt',method='sepa_direct_debit',lifecycle='posted',posted_at=p.posted_at)
+        db_session.add(p);db_session.flush();db_session.add(PaymentCustody(payment_id=p.id,actor='manager',amount=600));sample=(b,p,c)
     else:db_session.add(Payment(booking_id=b.id,amount=10,effective_date=p.effective_date,lifecycle='posted',posted_at=p.posted_at,direction='refund',method='cash',corrects_payment_id=p.id))
     db_session.commit()
     with pytest.raises(ValueError):correct(db_session,sample)

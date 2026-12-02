@@ -191,8 +191,9 @@ def test_distinct_incoming_ids_and_historical_inactive_account(db_session,paid):
 
 def test_payout_registration_rollback_and_stale_bank_account(db_session,paid):
     s,p,a=paid;i=register(db_session,s,p);recover(db_session,i,a)
-    v=payinputs(a);view=reviewed.preview(db_session,s.id,**v);a.account_holder_name='Updated synthetic holder';db_session.commit()
+    v=payinputs(a);view=reviewed.preview(db_session,s.id,**v);a.active=False;db_session.commit()
     with pytest.raises(ValueError):reviewed.confirm(db_session,s.id,**v,request_key=str(uuid4()),expected=view['fingerprint'],confirmed=True)
+    a.active=True;db_session.commit()
     def fail(*args):raise RuntimeError('Synthetic payout rollback')
     event.listen(OwnerPayoutReview,'before_insert',fail)
     try:

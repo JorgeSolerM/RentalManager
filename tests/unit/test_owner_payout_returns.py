@@ -132,7 +132,7 @@ def test_privacy_and_historical_pdf(db_session,paid,tmp_path):
 
 
 def test_compensation_guard(db_session,paid):
-    s,p,a=paid;s.selection=dict(s.selection,billing=True);db_session.commit()
+    s,p,a=paid;s,p=historical_billing_fixture(db_session,s,p)
     with pytest.raises(ValueError,match='compensaciones'):register(db_session,s,p)
 
 
@@ -165,3 +165,5 @@ def test_inactive_account_and_receipt_confirmation(db_session,paid):
     r=returns.confirm(db_session,s.id,p.id,**v,request_key=key,expected=review['fingerprint'],confirmed=True,operator_id='synthetic-operator')
     assert r.operator_id=='synthetic-operator'
     with pytest.raises(ValueError):returns.confirm(db_session,s.id,p.id,**values(amount='41'),request_key=key,expected=review['fingerprint'],confirmed=True)
+
+from tests.unit.test_owner_payout_corrections import historical_billing_fixture

@@ -132,7 +132,7 @@ def test_pending_return_and_billing_block(db_session,paid,monkeypatch):
     monkeypatch.setattr(corrections.balances,'pending_returns',lambda *args:[1])
     with pytest.raises(ValueError,match='devoluciones'):apply(db_session,s,p,**args('void'))
     monkeypatch.setattr(corrections.balances,'pending_returns',lambda *args:[])
-    s.selection=dict(s.selection,billing=True);db_session.commit()
+    s,p=historical_billing_fixture(db_session,s,p)
     with pytest.raises(ValueError,match='compensaciones'):apply(db_session,s,p,**args())
 
 
@@ -167,3 +167,13 @@ def test_existing_compensation_guard_is_not_relaxed(db_session,paid):
     db_session.commit()
     with pytest.raises(ValueError,match='compensaciones'):apply(db_session,s,p,**args('void'))
     assert balances.summary(db_session,s)['paid']==100
+
+
+def historical_billing_fixture(db,settlement,payout):
+    """Build the legacy blocked state initially, never rewrite a closed history."""
+    data={col.name:getattr(settlement,col.name) for col in settlement.__table__.columns if col.name not in ('id','request_key')}
+    data.update(selection=dict(settlement.selection,billing=True),request_key=str(uuid4()))
+    copy=OwnerSettlement(**data);db.add(copy);db.flush()
+    values={col.name:getattr(payout,col.name) for col in payout.__table__.columns if col.name not in ('id','request_key','settlement_id')}
+    other=OwnerPayout(**values,settlement_id=copy.id,request_key=str(uuid4()));db.add(other);db.commit()
+    return copy,other

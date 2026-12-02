@@ -62,10 +62,9 @@ def paid_expense(db,p,amount='500'):
     category=db.scalar(select(ExpenseCategory))
     if not category:
         category=ExpenseCategory(code='test',name='Prueba',active=True);db.add(category);db.flush()
-    expense=Expense(property_id=p.id,category_id=category.id,concept='Reparación sintética',expense_date=date(2026,9,10),
-        base_amount=D(amount),vat_rate=D('0'),vat_amount=D('0'),withholding_rate=D('0'),withholding_amount=D('0'),
-        total_amount=D(amount),borne_by='owner',lifecycle='posted')
-    db.add(expense);db.flush()
+    db.commit() # Commit catalogue fixtures before the atomic expense intention.
+    from backend.services.expense_service import ExpenseService
+    expense=ExpenseService().create(db,property_id=p.id,category_id=category.id,concept='Reparación sintética',expense_date=date(2026,9,10),base_amount=amount,vat_rate='0',withholding_rate='0',request_key=str(uuid4()))
     payment=ExpensePayment(expense_id=expense.id,amount=D(amount),effective_date=date(2026,9,10),
         paid_by='manager',method='bank_transfer',direction='payment',request_key=str(uuid4()),fingerprint='test')
     db.add(payment);db.commit();return payment

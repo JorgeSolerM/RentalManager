@@ -8,6 +8,7 @@ from backend.database.base import Base
 from backend.database.session import get_db
 from backend.app_factory import create_app
 import backend.models  # noqa: F401
+import tests.economic_schema  # Install the same SQL as the directed economic migration.
 
 
 @pytest.fixture
@@ -23,7 +24,11 @@ def db_session(tmp_path) -> Session:
         bind=engine,
     )
 
-    Base.metadata.create_all(bind=engine)
+    # SQLite otherwise fsyncs each DDL statement; one transaction preserves the
+    # exact schema and all guards while keeping isolated fixture setup bounded.
+    with engine.begin() as connection:
+        connection.exec_driver_sql('BEGIN IMMEDIATE')
+        Base.metadata.create_all(bind=connection)
     session = session_factory()
 
     try:
@@ -41,6 +46,7 @@ def db_session(tmp_path) -> Session:
                 connection.commit()
                 connection.exec_driver_sql('PRAGMA foreign_keys=OFF')
                 try:
+                    connection.exec_driver_sql('BEGIN IMMEDIATE')
                     Base.metadata.drop_all(bind=connection)
                     connection.commit()
                 finally:

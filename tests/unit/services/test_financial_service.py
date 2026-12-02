@@ -61,7 +61,7 @@ def test_partial_allocations_unapplied_balance_refund_and_derived_metrics(db_ses
     summary=service.booking_summary(db_session,item.id,today=date(2026,9,3))
     assert (balance.allocated_amount,balance.outstanding_amount,balance.payment_status,balance.overdue)==(Decimal("200.00"),Decimal("245.00"),"partial",True)
     assert summary.unapplied_balance == Decimal("300.00")
-    refund=service.create_payment(db_session,item.id,date(2026,9,3),Decimal("50"),"refund","bank_transfer").data
+    refund=service.create_payment(db_session,item.id,date(2026,9,3),Decimal("50"),"refund","bank_transfer",corrects_payment_id=payment.id).data
     service.post_payment(db_session,refund.id)
     assert service.allocate(db_session,refund.id,charge.id,Decimal("50")).success
     assert service.charge_balance(db_session,charge.id).allocated_amount == Decimal("150.00")

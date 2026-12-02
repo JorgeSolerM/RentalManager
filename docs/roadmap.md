@@ -329,3 +329,8 @@ El Roadmap será revisado y actualizado al finalizar cada sprint importante.
   un CSV renombrado. No se implementan informes ni exportadores en este bloque.
 - Reconciliación futura: Proveedor NetFincas → Provider → ExpenseCategory.
   No importar proveedores históricos todavía.
+
+
+## Estado del candidato de correcciones A-01/A-02/M-01 — 29/11/2026
+
+Implementadas en entorno aislado la protección SQL del histórico, las operaciones mínimas de cargos extraordinarios/fianzas y la idempotencia del alta de gastos. Pendientes de revisión y autorización de despliegue. No se declara cerrado el resto de incidencias de auditoría ni validado funcionalmente el bloque económico. El piloto continúa sin autorizar y permanece congelado el desarrollo de nuevas funcionalidades.

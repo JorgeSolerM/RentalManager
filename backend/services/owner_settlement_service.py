@@ -391,6 +391,7 @@ class OwnerSettlementService:
                     amount=Decimal(row["amount"]), fee_amount=Decimal(row.get("fee", "0")),
                     ownership_id=row.get("ownership_id"), fee_terms_id=row.get("fee_terms_id"),
                     snapshot=row, **{source: row["source_id"]}))
+            db.flush() # Lines must exist while the parent is still draft.
             from backend.services.settlement_document_service import document_identity
             preview['document_identity'] = document_identity(db, draft, [r for r in preview['rows'] if r['included']])
             draft.status, draft.closed_at, draft.snapshot = "closed", now(), preview

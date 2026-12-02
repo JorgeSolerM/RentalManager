@@ -16,7 +16,10 @@ selection_service = SettlementSelectionService()
 
 
 @pytest.fixture
-def sample(db_session, monkeypatch):
+def sample(db_session, monkeypatch, request):
+    options=getattr(request,"param",{})
+    amount=D(options.get("amount","500"))
+    effective=options.get("effective_date",date(2026,9,15))
     monkeypatch.setattr("backend.services.owner_settlement_service.business_today", lambda: date(2026, 10, 31))
     p = Property(name="Finca sintética", address="Calle prueba", city="Elche", owner="")
     a, b = Owner(legal_name="Propietario sintético A"), Owner(legal_name="Propietario sintético B")
@@ -26,12 +29,12 @@ def sample(db_session, monkeypatch):
     booking = Booking(room_id=room.id, check_in=date(2026, 9, 1), check_out=date(2026, 10, 1))
     db_session.add(booking); db_session.flush()
     charge = BookingCharge(booking_id=booking.id, type="rent", concept="Renta sintética septiembre",
-        amount=D("500"), due_date=date(2026, 9, 1), service_period_start=date(2026, 9, 1),
+        amount=amount, due_date=date(2026, 9, 1), service_period_start=date(2026, 9, 1),
         service_period_end=date(2026, 10, 1), lifecycle="posted", posted_at=datetime(2026, 9, 1))
-    payment = Payment(booking_id=booking.id, amount=D("500"), effective_date=date(2026, 9, 15),
+    payment = Payment(booking_id=booking.id, amount=amount, effective_date=effective,
         direction="receipt", method="bank_transfer", lifecycle="posted", posted_at=datetime(2026, 9, 15))
     db_session.add_all([charge, payment]); db_session.flush()
-    allocation = PaymentAllocation(payment_id=payment.id, charge_id=charge.id, amount=D("500"))
+    allocation = PaymentAllocation(payment_id=payment.id, charge_id=charge.id, amount=amount)
     db_session.add(allocation)
     for owner in (a, b):
         db_session.add(PropertyOwnership(property_id=p.id, owner_id=owner.id, ownership_percentage=D("50"), active=True))
@@ -146,17 +149,18 @@ def test_payout_partial_full_idempotent_and_snapshot(db_session, sample):
     payout("100", str(uuid4()))
     with pytest.raises(ValueError, match="supera"):
         payout("0.01", str(uuid4()))
+    from sqlalchemy.exc import IntegrityError
     account.iban = "GB82WEST12345698765432"
-    db_session.commit(); db_session.refresh(first)
+    with pytest.raises(IntegrityError):db_session.commit()
+    db_session.rollback();db_session.refresh(first)
     assert first.account_snapshot["iban"] == "ES9121000418450200051332"
 
 
+@pytest.mark.parametrize('sample',[{'effective_date':date(2026,10,15)}],indirect=True)
 def test_delayed_receipt_uses_economic_period_version(db_session, sample):
     for owner in (sample['a'], sample['b']):
         service.add_terms(db_session, property_id=sample['property'].id, owner_id=owner.id,
             effective_from=date(2026, 10, 1), effective_until=None, percentage='30', vat_rate='0', withholding_rate='0')
-    sample['payment'].effective_date = date(2026, 10, 15)
-    db_session.commit()
     view = service.preview(db_session, sample['a'].id, date(2026, 10, 1), date(2026, 11, 1), [sample['property'].id])
     assert view['errors'] == []
     assert view['totals']['fees'] == '50.00'
@@ -239,6 +243,7 @@ def test_negative_balance_is_carried_only_once(db_session, sample):
     assert len(after['rows']) == 1
 
 
+@pytest.mark.parametrize('sample',[{'amount':'600'}],indirect=True)
 @pytest.mark.parametrize('fee,debt,next_gross,net_payout', [('0','200','1400','500'), ('20','260','1750','440')])
 def test_manager_advance_then_compensation_and_payout(db_session, sample, client, tmp_path, monkeypatch, fee, debt, next_gross, net_payout):
     from copy import deepcopy
@@ -248,7 +253,6 @@ def test_manager_advance_then_compensation_and_payout(db_session, sample, client
     from pypdf import PdfReader
     monkeypatch.setattr('backend.services.expense_service.business_today',lambda:date(2026,10,31))
     # Each co-owner receives 300; the 500 expense belongs only to A.
-    sample['payment'].amount=sample['allocation'].amount=sample['charge'].amount=D('600')
     for terms in db_session.scalars(select(ManagementFeeTerms)):
         terms.percentage=D(fee)
     db_session.commit()
@@ -484,8 +488,11 @@ def test_pdf_closed_only_frozen_individual_and_hash(db_session, sample, tmp_path
     old_name = sample['a'].name
     sample['a'].legal_name='Nombre posterior'
     sample['property'].name='Finca posterior'
-    sample['charge'].amount=D('999')
     db_session.commit()
+    from sqlalchemy.exc import IntegrityError
+    sample['charge'].amount=D('999')
+    with pytest.raises(IntegrityError):db_session.commit()
+    db_session.rollback()
     artifact = documents.generate(db_session,item.id)
     meta,path = documents.download(db_session,item.id,1)
     text='\n'.join(p.extract_text() for p in PdfReader(path).pages)

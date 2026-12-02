@@ -47,7 +47,9 @@ class FinancialRepository:
         return db.get(Payment, payment_id)
 
     def allocation_total_for_payment(self, db: Session, payment_id: int):
-        return db.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0)).where(PaymentAllocation.payment_id == payment_id))
+        from backend.services.deposit_balance import applied_from_payment
+        total = db.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0)).where(PaymentAllocation.payment_id == payment_id))
+        return total - applied_from_payment(db, payment_id)
 
     def allocations_for_charge(self, db: Session, charge_id: int):
         return db.execute(select(PaymentAllocation, Payment).join(Payment).where(PaymentAllocation.charge_id == charge_id)).all()

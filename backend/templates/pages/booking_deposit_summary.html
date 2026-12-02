@@ -1,0 +1,15 @@
+<section class="card card-body mb-3" aria-label="Fianza y operaciones extraordinarias">
+<h2 class="h5">Fianza</h2>
+{% if request.query_params.get('operation_saved') %}<p class="alert alert-success" role="status">Operación registrada. Historial y saldos actualizados.</p>{% endif %}
+<div class="row g-2">
+{% for key,label in [('required','Fianza exigida'),('constituted','Fianza constituida'),('pending_constitution','Pendiente de constituir'),('pending_return','Pendiente de devolver'),('held','En custodia, incluidas retenciones'),('refunded','Efectivamente devuelta'),('retained','Retenida justificadamente'),('applied','Aplicada a obligaciones'),('authorized','Devolución autorizada pendiente'),('available','Disponible sin reservar')] %}
+<div class="col-6 col-md-4"><span class="small text-muted">{{ label }}</span><div><strong>{{ '%.2f'|format(deposit_view.summary[key]) }} €</strong></div></div>{% endfor %}
+</div>
+<p class="small mt-2">Autorizar no registra una transferencia. Retener no constituye un cobro ni un ingreso. Los importes aplicados conservan su vínculo y fecha del cobro original para liquidación; no modifican liquidaciones cerradas.</p>
+{% if not request.state.admin_remote|default(false) %}
+<div class="d-flex flex-wrap gap-2">{% for kind,label in economic_kinds.items() %}<a class="btn btn-sm btn-outline-secondary" href="/bookings/{{ booking.id }}/finance/operations/new?kind={{ kind }}">{{ label }}</a>{% endfor %}</div>
+{% endif %}
+<details class="mt-3"><summary>Historial de decisiones y cargos extraordinarios ({{ deposit_view.history|length }})</summary>
+<div class="table-responsive"><table class="table"><thead><tr><th>Fecha</th><th>Operación</th><th>Importe</th><th>Origen / destino</th><th>Motivo y justificación</th></tr></thead><tbody>
+{% for op in deposit_view.history %}<tr><td>{{ op.effective_date }}</td><td>#{{ op.id }} · {{ economic_kinds[op.kind] }}</td><td>{{ '%.2f'|format(op.amount) }} €</td><td>{% if op.source_allocation_id %}Asignación #{{ op.source_allocation_id }}{% endif %}{% if op.parent_id %} · Decisión #{{ op.parent_id }}{% endif %}{% if op.target_charge_id %} · Cargo #{{ op.target_charge_id }}{% endif %}{% if op.payment_id %} · Devolución #{{ op.payment_id }}{% endif %}</td><td>{{ op.reason }}<br><span class="small">{{ op.evidence }}</span></td></tr>{% else %}<tr><td colspan="5">Sin operaciones registradas.</td></tr>{% endfor %}
+</tbody></table></div></details></section>

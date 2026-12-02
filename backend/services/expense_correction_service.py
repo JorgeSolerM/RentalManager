@@ -143,16 +143,12 @@ class ExpenseCorrectionService:
             if view['fingerprint'] != expected:
                 raise ValueError('Los datos han cambiado. Revise nuevamente la operación.')
             target = view['payment'] or view['expense']
-            if values['kind'] == 'correct':
-                for name in ('base_amount', 'vat_amount', 'withholding_amount', 'total_amount'):
-                    setattr(target, name, money(view['after'][name]))
-                target.concept, target.category_id = values['concept'], values['category_id']
-            else:
-                target.lifecycle = 'void'
-                target.voided_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            db.flush()
+            after=view['after'].copy()
+            if values['kind']!='correct':
+                after['voided_at']=str(datetime.now(timezone.utc).replace(tzinfo=None))
             extra = dict(payment_id=payment_id, no_money_moved=True) if model is ExpensePaymentVoidOperation else dict(kind=values['kind'])
             operation = model(request_key=key, expense_id=expense_id, reason=values['reason'], before_state=view['before'],
-                after_state=record(target), impact=view['impact'], fingerprint=digest, reviewed_state=expected, **extra)
-            db.add(operation)
+                after_state=after, impact=view['impact'], fingerprint=digest, reviewed_state=expected, **extra)
+            db.add(operation); db.flush()
+            db.refresh(target)
         return operation

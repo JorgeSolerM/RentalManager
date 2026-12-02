@@ -2,7 +2,7 @@
 from hashlib import sha256
 import json
 from uuid import UUID
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
 from backend.models.payment import Payment
 from backend.models.booking_charge import BookingCharge
 from backend.models.payment_allocation import PaymentAllocation
@@ -25,7 +25,7 @@ class PaymentAssignmentService:
         return list(db.scalars(select(PaymentAllocation).where(PaymentAllocation.payment_id == payment_id).order_by(PaymentAllocation.id)))
 
     def available(self, db, payment):
-        return payment.amount - sum((a.amount for a in self.allocations(db, payment.id)), ZERO)
+        return payment.amount - self.finance.repository.allocation_total_for_payment(db, payment.id)
 
     def settled(self, db, *, payment_id=None, charge_id=None):
         query = select(OwnerSettlementLine.id).join(PaymentAllocation,
@@ -36,6 +36,9 @@ class PaymentAssignmentService:
     def payment_blocker(self, db, payment):
         if payment.lifecycle != 'posted' or payment.direction != 'receipt':
             return 'Solo se asignan cobros confirmados; no borradores, anulaciones ni devoluciones.'
+        from backend.models.booking_economic_operation import BookingEconomicOperation
+        if db.scalar(select(BookingEconomicOperation.id).join(PaymentAllocation, BookingEconomicOperation.source_allocation_id==PaymentAllocation.id).where(PaymentAllocation.payment_id==payment.id).limit(1)):
+            return 'El cobro sustenta decisiones de fianza. Conserve su historial; no puede reasignarse ni anularse.'
         if self.settled(db, payment_id=payment.id):
             return 'Este cobro participa en una liquidación cerrada. Requiere revisión independiente.'
         if db.scalar(select(Payment.id).where(Payment.corrects_payment_id == payment.id, Payment.lifecycle != 'void').limit(1)):
@@ -129,18 +132,16 @@ class PaymentAssignmentService:
                 raise ValueError('Los saldos han cambiado. Revise nuevamente la asignación.')
             existing = {a.charge_id:a for a in self.allocations(db, payment_id)}
             changes = []
+            next_id=(db.scalar(select(func.max(PaymentAllocation.id))) or 0)+1
             for cid, value in pairs:
-                allocation = existing.get(cid)
-                before = allocation.amount if allocation else ZERO
-                if allocation is None:
-                    allocation = PaymentAllocation(payment_id=payment_id,charge_id=cid,amount=value)
-                    db.add(allocation)
-                else:
-                    allocation.amount += value
-                db.flush()
-                changes.append(dict(allocation_id=allocation.id,charge_id=cid,before=str(before),
-                                    added=str(value),after=str(allocation.amount)))
+                allocation=existing.get(cid)
+                before=allocation.amount if allocation else ZERO
+                allocation_id=allocation.id if allocation else next_id
+                if allocation is None: next_id+=1
+                changes.append(dict(allocation_id=allocation_id,charge_id=cid,before=str(before),
+                                    added=str(value),after=str(before+value)))
             operation = PaymentAllocationOperation(request_key=key,payment_id=payment_id,
                 fingerprint=fingerprint,reviewed_state=expected,amount=view['total'],changes=changes)
-            db.add(operation)
+            db.add(operation); db.flush()
+            db.expire_all()
         return operation

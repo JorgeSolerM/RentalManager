@@ -68,10 +68,12 @@ def test_cross_booking_currency_and_duplicate_charge(db_session,sample):
     b,p,c=sample
     other=make_finance_booking(db_session)
     with pytest.raises(ValueError):service.preview(db_session,other.id,p.id,[(c[0].id,'100')])
-    c[1].booking_id=other.id;db_session.commit()
+    other_charge=BookingCharge(booking_id=other.id,type='rent',concept='Otra reserva',amount=400,due_date=c[1].due_date,lifecycle='posted',posted_at=c[1].posted_at)
+    db_session.add(other_charge);db_session.commit();c[1]=other_charge
     with pytest.raises(ValueError):assign(db_session,sample,[(c[1].id,'100')])
     with pytest.raises(ValueError):assign(db_session,sample,[(c[0].id,'100'),(c[0].id,'100')])
-    c[0].currency='USD';db_session.commit()
+    foreign_charge=BookingCharge(booking_id=b.id,type='rent',concept='Otra divisa',amount=400,currency='USD',due_date=c[0].due_date,lifecycle='posted',posted_at=c[0].posted_at)
+    db_session.add(foreign_charge);db_session.commit();c[0]=foreign_charge
     with pytest.raises(ValueError):assign(db_session,sample)
 
 def test_replay_and_key_reuse(db_session,sample):
@@ -123,9 +125,11 @@ def test_refund_void_draft_not_available(db_session,sample):
     db_session.add(refund);db_session.commit()
     with pytest.raises(ValueError,match='devolución'):assign(db_session,sample)
     for lifecycle in ['draft','void']:
-        p.lifecycle=lifecycle;p.voided_at=datetime(2026,10,2);db_session.commit()
-        with pytest.raises(ValueError):assign(db_session,sample)
-        assert service.unassigned(db_session,b.id)==[]
+        isolated_booking=make_finance_booking(db_session)
+        inactive=Payment(booking_id=isolated_booking.id,amount=600,effective_date=p.effective_date,direction='receipt',method='cash',lifecycle=lifecycle,voided_at=datetime(2026,10,2) if lifecycle=='void' else None)
+        db_session.add(inactive);db_session.commit()
+        with pytest.raises(ValueError):assign(db_session,(isolated_booking,inactive,c))
+        assert service.unassigned(db_session,isolated_booking.id)==[]
 
 def test_failure_rolls_back_allocations(db_session,sample):
     def fail(*args):raise RuntimeError('simulated audit write failure')

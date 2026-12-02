@@ -1,0 +1,35 @@
+{% extends 'layouts/base.html' %}
+{% block title %}{{ kinds[values.kind] }} · Cuenta económica{% endblock %}
+{% block content %}
+<a href="/bookings/{{ booking.id }}/finance">← Cuenta económica</a>
+<h1 class="h3 mt-3">{{ kinds[values.kind] }}</h1>
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if review %}
+<section class="card card-body mb-3"><h2 class="h5">Revisión antes de confirmar</h2>
+<p><strong>{{ review['values'].amount }} €</strong> · {{ review['values'].effective_date }}</p>
+{% if review['values'].kind=='extraordinary' %}<p>{{ review['values'].concept }}. Se contabilizará el cargo, sin registrar cobro.</p>{% elif review['values'].kind=='refund' %}<p>Registra una devolución ya efectuada. Identifica al titular de la custodia original y verifica la transferencia o entrega real.</p>{% else %}<p>Esta decisión no registra entrada ni salida de dinero.</p>{% endif %}
+<p>{{ review['values'].reason }}<br>{{ review['values'].evidence }}</p>
+{% if review.source %}<p>Cobro #{{ review.source.payment.id }} · Custodia: {{ 'Gestor' if review.source.custodies[0].actor=='manager' else 'Propietario' }}{% if review.source.custodies[0].owner_id %} #{{ review.source.custodies[0].owner_id }}{% endif %}. Disponible sin reservar: {{ '%.2f'|format(review.source.available) }} €.</p>{% endif %}
+{% if review.target %}<p>Destino: #{{ review.target.id }} · {{ review.target.concept }}</p><p class="small">La aplicación conserva la fecha del cobro original para el circuito de liquidación. No modifica liquidaciones cerradas ni registra dinero nuevo.</p>{% endif %}
+</section>
+<form method="post" action="/bookings/{{ booking.id }}/finance/operations/confirm">
+{% for key,value in review['values'].items() %}<input type="hidden" name="{{ key }}" value="{{ value if value is not none else '' }}">{% endfor %}
+<input type="hidden" name="request_key" value="{{ values.request_key }}"><input type="hidden" name="expected" value="{{ review.fingerprint }}">
+<label class="d-block mb-3"><input type="checkbox" name="confirmed" value="yes" required> He revisado el importe, motivo y efectos.</label>
+{% if values.kind=='refund' %}<label class="d-block mb-3"><input type="checkbox" name="money_moved" value="yes" required> Confirmo que el dinero ha sido efectivamente devuelto por el titular de la custodia indicado.</label>{% endif %}
+<button class="btn btn-primary">Confirmar operación</button></form>
+{% else %}
+<form method="post" action="/bookings/{{ booking.id }}/finance/operations/review" class="card card-body mt-3">
+<input type="hidden" name="kind" value="{{ values.kind }}"><input type="hidden" name="request_key" value="{{ values.request_key }}">
+{% if values.kind=='extraordinary' %}<label class="mb-3">Concepto<input class="form-control" name="concept" maxlength="255" value="{{ values.get('concept','') }}" required></label>{% else %}
+<label class="mb-3">Fianza constituida de origen<select class="form-select" name="source_allocation_id" required><option value="">Seleccionar cobro</option>{% for r in deposit_view.rows %}<option value="{{ r.allocation.id }}" {% if values.get('source_allocation_id')|string==r.allocation.id|string %}selected{% endif %}>Cobro #{{ r.payment.id }} · {{ r.payment.effective_date }} · disponible {{ '%.2f'|format(r.available) }} € · constituida {{ '%.2f'|format(r.constituted) }} €</option>{% endfor %}</select></label>
+{% endif %}
+{% if values.kind in ['refund','cancel_refund','apply','release_retention'] %}<label class="mb-3">Autorización o retención de origen<select class="form-select" name="parent_id" {% if values.kind!='apply' %}required{% endif %}><option value="">{% if values.kind=='apply' %}Aplicar disponible sin retención previa{% else %}Seleccionar decisión{% endif %}</option>{% for o in deposit_view.history if o.kind==('authorize_refund' if values.kind in ['refund','cancel_refund'] else 'retain') %}<option value="{{ o.id }}" {% if values.get('parent_id')|string==o.id|string %}selected{% endif %}>#{{ o.id }} · {{ o.effective_date }} · {{ '%.2f'|format(o.amount) }} € · {{ o.reason }}</option>{% endfor %}</select></label>{% endif %}
+{% if values.kind=='apply' %}<label class="mb-3">Cargo pendiente de destino<select class="form-select" name="target_charge_id" required><option value="">Seleccionar cargo</option>{% for c in target_charges %}<option value="{{ c.id }}" {% if values.get('target_charge_id')|string==c.id|string %}selected{% endif %}>#{{ c.id }} · {{ c.concept }}</option>{% endfor %}</select></label>{% endif %}
+<div class="row g-3 mb-3"><label class="col-sm-6">Importe (€)<input class="form-control" name="amount" type="number" step="0.01" min="0.01" value="{{ values.get('amount','') }}" required></label><label class="col-sm-6">Fecha {{ 'del cargo y vencimiento' if values.kind=='extraordinary' else 'efectiva' }}<input class="form-control" name="effective_date" type="date" value="{{ values.get('effective_date',today) }}" required></label></div>
+<label class="mb-3">Motivo<textarea class="form-control" name="reason" maxlength="1000" required>{{ values.get('reason','') }}</textarea></label>
+<label class="mb-3">Justificación / referencia documental<textarea class="form-control" name="evidence" maxlength="1000" required>{{ values.get('evidence','') }}</textarea></label>
+{% if values.kind=='refund' %}<label class="mb-3">Método<select class="form-select" name="method">{% for m,label in [('bank_transfer','Transferencia'),('cash','Efectivo'),('other','Otro')] %}<option value="{{ m }}" {% if values.get('method')==m %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><label class="mb-3">Referencia de la devolución<input class="form-control" name="reference" maxlength="255" value="{{ values.get('reference','') }}"></label>{% endif %}
+<p class="small">La operación se revisa antes de confirmar. No se ejecutan transferencias bancarias desde esta pantalla.</p>
+<button class="btn btn-primary">Revisar operación</button></form>
+{% endif %}{% endblock %}

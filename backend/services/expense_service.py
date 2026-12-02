@@ -2,7 +2,7 @@
 from datetime import date
 from hashlib import sha256
 import json
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
@@ -52,7 +52,7 @@ class ExpenseService:
                                sum(consumed, ZERO))
 
     def create(self, db, *, property_id, category_id, expense_date, concept, base_amount,
-               vat_rate, withholding_rate, owner_id=None, borne_by="owner", supplier=None, notes=None, provider_id=None):
+               vat_rate, withholding_rate, owner_id=None, borne_by="owner", supplier=None, notes=None, provider_id=None, request_key=None):
         base, vat, withholding = map(money, (base_amount, vat_rate, withholding_rate))
         if max(vat, withholding) > 100:
             raise ValueError("Tipo fiscal fuera de rango.")
@@ -65,7 +65,18 @@ class ExpenseService:
             raise ValueError("Revise el concepto y la fecha del gasto.")
         if supplier and len(supplier) > 180 or notes and len(notes) > 2000:
             raise ValueError("Proveedor o nota demasiado larga.")
+        # A programmatic call without a key explicitly starts a new intention;
+        # HTTP callers must preserve their form key across retries.
+        key = request_id(request_key if request_key is not None else str(uuid4()))
+        supplier, notes = (supplier or '').strip() or None, (notes or '').strip() or None
+        digest = fingerprint([property_id, category_id, expense_date, concept, str(base), str(vat),
+            str(withholding), owner_id, borne_by, supplier, notes, provider_id])
         with financial_transaction(db):
+            prior = db.scalar(select(Expense).where(Expense.request_key == key))
+            if prior:
+                if prior.fingerprint != digest:
+                    raise ValueError('La solicitud ya se utilizó con otros datos.')
+                return prior
             category = db.get(ExpenseCategory, category_id)
             if db.get(Property, property_id) is None or category is None or not category.active:
                 raise ValueError("Finca o categoría no disponible.")
@@ -78,7 +89,7 @@ class ExpenseService:
             provider = db.get(Provider, provider_id) if provider_id else None
             if provider_id and (provider is None or not provider.active):
                 raise ValueError('Proveedor no disponible para un gasto nuevo.')
-            expense = Expense(property_id=property_id, category_id=category_id, owner_id=owner_id,
+            expense = Expense(request_key=key, fingerprint=digest, property_id=property_id, category_id=category_id, owner_id=owner_id,
                 expense_date=expense_date, concept=concept, base_amount=base, vat_rate=vat,
                 vat_amount=tax, withholding_rate=withholding, withholding_amount=retained,
                 total_amount=total, borne_by=borne_by, supplier=supplier, notes=notes, lifecycle="posted",

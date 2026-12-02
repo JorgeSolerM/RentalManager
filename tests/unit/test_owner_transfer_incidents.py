@@ -141,7 +141,7 @@ def test_extra_bank_identity_and_fallback_duplicates(db_session,paid):
 def test_existing_void_and_compensations_blocked(db_session,paid):
     s,p,a=paid;apply(db_session,s,p,**args('void'))
     with pytest.raises(ValueError):register(db_session,s,p)
-    s.selection=dict(s.selection,billing=True);db_session.commit()
+    s,p=historical_billing_fixture(db_session,s,p)
     with pytest.raises(ValueError):register(db_session,s,p,**extra(s,p))
 
 
@@ -193,3 +193,5 @@ def test_concurrent_attribution(db_session,paid,same_key):
     with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(run,[key,key if same_key else str(uuid4())]))
     assert results[0]==results[1] if same_key else results.count(None)==1
     assert db_session.scalar(select(func.count()).select_from(Operation).where(Operation.incident_id==iid,Operation.kind=='attribute'))==1
+
+from tests.unit.test_owner_payout_corrections import historical_billing_fixture
