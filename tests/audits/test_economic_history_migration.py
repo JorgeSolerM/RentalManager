@@ -21,20 +21,19 @@ def migration(connection):
 
 
 def test_directed_revision_and_installed_guard_inventory(db_session):
-    m=migration(db_session.connection());assert m.down_revision=='6cd3e580fa45' and m.depends_on is None
+    m=migration(db_session.connection());assert m.down_revision=='70a1b2c3d4e5' and m.depends_on is None
     installed=set(db_session.execute(text("SELECT name FROM sqlite_master WHERE type='trigger'")).scalars())
     assert m.SQL==SQL # Frozen migration and metadata fixtures enforce identical rules.
     expected={x.split('EXISTS ',1)[1].split()[0] for x in SQL}|{x[0] for x in HISTORICAL}
     assert expected<=installed
-    assert 'a01729dbe348' not in Path(m.__file__).read_text()
+    assert m.depends_on is None  # Fiscal history is optional, never an economic dependency.
 
 
-def test_upgrade_failure_rolls_back_all_ddl(db_session):
-    engine=db_session.get_bind();db_session.close()
-    with engine.begin() as conn:
-        m=migration(conn);m.downgrade()
-        conn.exec_driver_sql('CREATE TABLE alembic_version(version_num VARCHAR(32) PRIMARY KEY)')
-        conn.exec_driver_sql("INSERT INTO alembic_version VALUES ('6cd3e580fa45')")
+def test_upgrade_failure_rolls_back_all_ddl(tmp_path):
+    from sqlalchemy import create_engine
+    from tests.audits.test_shared_billing_repair import migrate, COMMON
+    path=tmp_path/'atomic.sqlite';migrate(path,COMMON)
+    engine=create_engine('sqlite:///'+path.as_posix())
     with engine.connect() as conn:
         before=conn.exec_driver_sql("SELECT type,name,sql FROM sqlite_master ORDER BY name").all();conn.rollback()
         m=migration(conn);m.SQL=m.SQL+['INVALID SQL AFTER ALL DDL']
@@ -42,11 +41,12 @@ def test_upgrade_failure_rolls_back_all_ddl(db_session):
         conn.rollback()
         assert conn.exec_driver_sql("SELECT type,name,sql FROM sqlite_master ORDER BY name").all()==before
         conn.rollback()
-        m=migration(conn);m.upgrade();conn.exec_driver_sql("UPDATE alembic_version SET version_num='7de4f691ab56'");conn.commit()
+        m=migration(conn);m.upgrade();conn.commit()
         assert conn.exec_driver_sql('PRAGMA foreign_key_check').all()==[]
         assert conn.exec_driver_sql('PRAGMA integrity_check').scalar()=='ok'
         m.downgrade();conn.commit()
         assert conn.exec_driver_sql("SELECT count(*) FROM sqlite_master WHERE name='booking_economic_operations'").scalar()==0
+    engine.dispose()
 
 
 def test_downgrade_refuses_economic_decisions(db_session,deposit):

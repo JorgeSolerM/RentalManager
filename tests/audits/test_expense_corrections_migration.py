@@ -31,6 +31,10 @@ def test_additive_migration_and_audit_guards(tmp_path):
         con.execute(text("CREATE TRIGGER expense_payments_immutable_update BEFORE UPDATE ON expense_payments BEGIN SELECT RAISE(ABORT,'Financial history is immutable'); END"))
         with Operations.context(MigrationContext.configure(con)):
             migration.upgrade();migration.downgrade();migration.upgrade()
+        # Current correction services rely on the later audited-transition triggers.
+        # Historical roundtrip above remains exercised before installing current guards.
+        from tests.economic_schema import install
+        install(con)
     with Session(engine) as db:
         prop=Property(name='Finca sintética',address='Calle prueba',city='Elche',owner='');cat=ExpenseCategory(code='test',name='Prueba',active=True)
         db.add_all([prop,cat]);db.commit()

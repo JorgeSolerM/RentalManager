@@ -19,23 +19,21 @@ def migration(revision):
     return module
 
 
-def test_directed_migration_preserves_existing_history_and_reversal(tmp_path, monkeypatch):
+def test_directed_migration_preserves_existing_history_and_reversal(tmp_path, monkeypatch, request):
     from datetime import date,datetime
     from backend.models.owner import Owner
     from backend.models.owner_settlement import OwnerSettlement
     database=tmp_path/'pre44-synthetic.db';engine=create_engine('sqlite:///'+database.as_posix())
-    metadata=MetaData()
-    for table in Base.metadata.sorted_tables:
-        if table.name!='owner_recovery_adjustments':table.to_metadata(metadata)
-    metadata.create_all(engine)
+    monkeypatch.setenv('DATABASE_URL','sqlite:///'+database.as_posix())
+    monkeypatch.setenv('ALEMBIC_REQUIRE_TEMPORARY_DATABASE','1')
+    command.upgrade(Config('alembic.ini'),'5bc2d479ef34')
+    metadata=MetaData();metadata.reflect(bind=engine)
+    metadata.remove(metadata.tables['alembic_version'])
     previous=migration('5bc2d479ef34');current=migration('6cd3e580fa45')
     assert current.down_revision=='5bc2d479ef34' and current.depends_on is None
     with engine.begin() as c:
-        for sql in previous.TRIGGERS.values():c.execute(text(sql))
         c.execute(Owner.__table__.insert().values(id=901,legal_name='Preserved synthetic'))
         c.execute(OwnerSettlement.__table__.insert().values(id=901,owner_id=901,period_start=date(2025,1,1),period_end=date(2025,2,1),status='closed',closed_at=datetime(2025,2,1),selection={},snapshot={'totals':{'payout_due':'125'}},fingerprint='synthetic',request_key='synthetic'))
-        c.execute(text('CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)'))
-        c.execute(text("INSERT INTO alembic_version VALUES ('5bc2d479ef34')"))
         before={t.name:c.execute(t.select()).fetchall() for t in metadata.sorted_tables}
     monkeypatch.setenv('DATABASE_URL','sqlite:///'+database.as_posix());monkeypatch.setenv('ALEMBIC_REQUIRE_TEMPORARY_DATABASE','1')
     command.upgrade(Config('alembic.ini'),'6cd3e580fa45')
@@ -48,8 +46,10 @@ def test_directed_migration_preserves_existing_history_and_reversal(tmp_path, mo
             if name!='loss_comp_application_limit':assert c.execute(text('SELECT sql FROM sqlite_master WHERE name=:n'),{'n':name}).scalar()==sql
         assert c.execute(text('PRAGMA integrity_check')).fetchall()==[('ok',)]
         assert not c.execute(text('PRAGMA foreign_key_check')).fetchall()
+    # Current services require the subsequent schema; historical roundtrip is above.
+    command.upgrade(Config('alembic.ini'),'8ef507a2bc67')
     with Session(engine) as db:
-        data=sample.__wrapped__(db,monkeypatch);s,p,bank=paid.__wrapped__(db,data)
+        data=sample.__wrapped__(db,monkeypatch,request);s,p,bank=paid.__wrapped__(db,data)
         i,loss,a=setup(db,s,p);app=confirm(db,i,application_values(s,a))
         r=recover(db,i,bank,amount='70')
         row=apply_decision(db,i,decision(s,r,loss,reversals={str(app.id):'10'}))

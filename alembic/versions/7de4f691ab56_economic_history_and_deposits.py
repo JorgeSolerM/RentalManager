@@ -1,10 +1,10 @@
 """A-01/A-02/M-01: economic history, deposit decisions and expense request identity.
-Directed exclusively from 6cd3e580fa45. No historical corrections or fiscal branch.
+Historical repair authorized 2026-12-02: shared schema 70a1b2c3d4e5 precedes this revision. No historical corrections or fiscal branch.
 """
 from alembic import op
 import sqlalchemy as sa
 revision='7de4f691ab56'
-down_revision='6cd3e580fa45'
+down_revision='70a1b2c3d4e5'
 branch_labels=None
 depends_on=None
 
@@ -615,8 +615,10 @@ OLD_PAYMENT_TRIGGER = "CREATE TRIGGER corrected_payment_immutable BEFORE UPDATE 
 def upgrade():
     connection=op.get_bind()
     versions=list(connection.execute(sa.text('SELECT version_num FROM alembic_version')).scalars())
-    if versions!=['6cd3e580fa45']:
+    if set(versions) not in ({'70a1b2c3d4e5'}, {'70a1b2c3d4e5', 'a01729dbe348'}):
         raise RuntimeError('Unexpected economic revision; no migration has been applied.')
+    from backend.database.shared_billing_schema_v1 import ensure
+    ensure(connection)
     if connection.exec_driver_sql('PRAGMA integrity_check').scalar()!='ok':
         raise RuntimeError('SQLite integrity check failed; no automatic repair.')
     if connection.exec_driver_sql('PRAGMA foreign_key_check').fetchone():

@@ -22,7 +22,7 @@ def test_owner_economy_upgrade_downgrade_reupgrade(tmp_path, monkeypatch):
                     assert db.execute('select count(*) from ' + table).fetchone() == (0,)
                 assert db.execute('select count(*) from expense_categories').fetchone() == (8,)
     from scripts.seed_owner_economy_demo import seed
-    command.upgrade(cfg, 'head')  # Runtime Expense model includes optional Provider.
+    command.upgrade(cfg, '8ef507a2bc67')  # Runtime Expense model includes optional Provider.
     seed(path)
     with closing(sqlite3.connect(path)) as db:
         with pytest.raises(sqlite3.IntegrityError, match='immutable'):
@@ -32,5 +32,19 @@ def test_owner_economy_upgrade_downgrade_reupgrade(tmp_path, monkeypatch):
             db.execute('update owner_settlement_lines set amount=0')
         db.rollback()
         assert db.execute('pragma foreign_key_check').fetchall() == []
-    with pytest.raises(RuntimeError, match='actividad económica'):
+    with pytest.raises(RuntimeError, match='Cannot remove economic decisions'):
         command.downgrade(cfg, 'cbd3e5f7a904')
+
+    # The original owner-economy guard still independently rejects history loss.
+    import importlib.util
+    from sqlalchemy import create_engine
+    from alembic.operations import Operations
+    from alembic.migration import MigrationContext
+    from pathlib import Path
+    file=next(Path('alembic/versions').glob('dce4f6a8b015_*.py'))
+    spec=importlib.util.spec_from_file_location('owner_economic_revision',file)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    engine=create_engine('sqlite:///'+path.as_posix())
+    with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+        with pytest.raises(RuntimeError,match='actividad económica'):module.downgrade()
+    engine.dispose()

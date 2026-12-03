@@ -21,10 +21,11 @@ def test_audit_migration_immutable_and_guarded_downgrade(tmp_path):
     migration=importlib.util.module_from_spec(spec);spec.loader.exec_module(migration)
     assert migration.down_revision=='c2394bfe056a' and migration.depends_on is None
     engine=create_engine('sqlite:///'+(tmp_path/'assignment.db').as_posix())
-    Base.metadata.create_all(engine,tables=[t for t in Base.metadata.sorted_tables if t.name!='payment_allocation_operations'])
+    # Complete current fixture, then exercise the directed empty-table rollback.
+    Base.metadata.create_all(engine)
     with engine.begin() as connection:
         with Operations.context(MigrationContext.configure(connection)):
-            migration.upgrade();migration.downgrade();migration.upgrade()
+            migration.downgrade();migration.upgrade();migration.downgrade();migration.upgrade()
     with Session(engine) as db:
         booking=make_finance_booking(db)
         p=Payment(booking_id=booking.id,amount=100,effective_date=date(2026,10,1),method='cash',direction='receipt',lifecycle='posted',posted_at=datetime(2026,10,1))

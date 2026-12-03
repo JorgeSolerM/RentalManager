@@ -9,7 +9,7 @@ from alembic.operations import Operations
 from backend.database.base import Base
 from tests.unit.test_owner_transfer_losses import sample,paid,register,recognize,losses,values
 
-def test_additive_migration_and_immutable_history(tmp_path,monkeypatch):
+def test_additive_migration_and_immutable_history(tmp_path,monkeypatch,request):
     spec=importlib.util.spec_from_file_location('loss_migration',Path('alembic/versions/4ab1c368de23_owner_transfer_losses.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     assert m.down_revision=='39a0b257cd12' and m.depends_on is None
     metadata=MetaData()
@@ -25,7 +25,7 @@ def test_additive_migration_and_immutable_history(tmp_path,monkeypatch):
     # newer compensation projection. Supply its empty tables for this fixture.
     Base.metadata.create_all(engine)
     with Session(engine) as db:
-        data=sample.__wrapped__(db,monkeypatch);s,p,a=paid.__wrapped__(db,data);i=register(db,s,p);row=recognize(db,i,amount='100')
+        data=sample.__wrapped__(db,monkeypatch,request);s,p,a=paid.__wrapped__(db,data);i=register(db,s,p);row=recognize(db,i,amount='100')
         for sql in ['UPDATE owner_transfer_regularizations SET amount=1','DELETE FROM owner_transfer_regularizations']:
             with pytest.raises(IntegrityError):db.execute(text(sql))
             db.rollback()

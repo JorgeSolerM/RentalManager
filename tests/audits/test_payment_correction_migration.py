@@ -19,8 +19,12 @@ def test_migration_guards(tmp_path):
     migration=importlib.util.module_from_spec(spec);spec.loader.exec_module(migration)
     assert migration.down_revision=='d34a5c0f167b' and migration.depends_on is None
     engine=create_engine('sqlite:///'+(tmp_path/'correction.db').as_posix())
-    Base.metadata.create_all(engine,tables=[t for t in Base.metadata.sorted_tables if t.name!='payment_correction_operations'])
+    # Complete current fixture, then exercise the directed empty-table rollback.
+    Base.metadata.create_all(engine)
     with engine.begin() as con:
+        # Full fixture creation resolves FK dependencies. Recreate only the
+        # empty audited table inside one transaction using its frozen migration.
+        con.exec_driver_sql('DROP TABLE payment_correction_operations')
         with Operations.context(MigrationContext.configure(con)):
             migration.upgrade();migration.downgrade();migration.upgrade()
     with Session(engine) as db:

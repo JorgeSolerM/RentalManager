@@ -9,7 +9,7 @@ from alembic.operations import Operations
 from backend.database.base import Base
 from tests.unit.test_owner_loss_compensations import sample,paid,setup,confirm,application_values
 
-def test_additive_immutable_limits_and_owner_payout_guards(tmp_path,monkeypatch):
+def test_additive_immutable_limits_and_owner_payout_guards(tmp_path,monkeypatch,request):
     path=Path('alembic/versions/5bc2d479ef34_owner_loss_compensations.py')
     spec=importlib.util.spec_from_file_location('compensation_migration',path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     assert m.down_revision=='4ab1c368de23' and m.depends_on is None
@@ -25,7 +25,7 @@ def test_additive_immutable_limits_and_owner_payout_guards(tmp_path,monkeypatch)
     # Current services read the later 4.4 projection; historical upgrade assertions stay unchanged.
     Base.metadata.create_all(engine)
     with Session(engine) as db:
-        data=sample.__wrapped__(db,monkeypatch);s,p,bank=paid.__wrapped__(db,data);i,loss,a=setup(db,s,p)
+        data=sample.__wrapped__(db,monkeypatch,request);s,p,bank=paid.__wrapped__(db,data);i,loss,a=setup(db,s,p)
         confirm(db,i,application_values(s,a,amount='100'))
         for table in ('owner_loss_compensation_authorizations','owner_loss_compensation_applications'):
             for sql in [f'UPDATE {table} SET amount=1',f'DELETE FROM {table}']:

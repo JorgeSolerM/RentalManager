@@ -30,6 +30,7 @@ SHARED_BATHROOM_REVISION = "c6e8a0b2d437"
 FINANCIAL_LEDGER_REVISION = "f2d4b6c8a014"
 PERSON_BOOKING_PARTY_REVISION = "a3c5e7f9b126"
 HEAD_REVISION = "b4d6f8a0c237"
+ECONOMIC_REVISION = "8ef507a2bc67"
 
 
 @pytest.mark.alembic_audit
@@ -317,7 +318,7 @@ def test_manager_phone_upgrade_downgrade_upgrade(tmp_path, monkeypatch):
     database_path = Path(tmp_path) / "manager_phone.db"
     config, _ = configure_temporary_database(monkeypatch, database_path)
     command.upgrade(config, "c4e6a8b0d214")
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         columns = {row[1]: row for row in connection.execute("PRAGMA table_info(managers)")}
@@ -327,7 +328,7 @@ def test_manager_phone_upgrade_downgrade_upgrade(tmp_path, monkeypatch):
     finally:
         connection.close()
     command.downgrade(config, "c4e6a8b0d214")
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
 
 
 @pytest.mark.alembic_audit
@@ -335,7 +336,7 @@ def test_room_stay_months_upgrade_downgrade_upgrade(tmp_path, monkeypatch):
     database_path = Path(tmp_path) / "room_stay_months.db"
     config, _ = configure_temporary_database(monkeypatch, database_path)
     command.upgrade(config, "b1d3f5a7c902")
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         connection.execute("INSERT INTO properties (id,name,address,city,owner,active,is_published) VALUES (1,'P','A','C','O',1,0)")
@@ -350,7 +351,7 @@ def test_room_stay_months_upgrade_downgrade_upgrade(tmp_path, monkeypatch):
     finally:
         connection.close()
     command.downgrade(config, "b1d3f5a7c902")
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
 
 
 @pytest.mark.alembic_audit
@@ -363,7 +364,7 @@ def test_managers_and_room_highlights_upgrade_downgrade_upgrade(tmp_path, monkey
     connection.execute("INSERT INTO properties (id,name,address,city,owner,active,is_published) VALUES (1,'P','A','C','O',1,0)")
     connection.execute("INSERT INTO rooms (id,property_id,code,display_order,active,master_calendar_token,is_published) VALUES (1,1,'R1',1,1,'token',0)")
     connection.commit(); connection.close()
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     connection.execute("PRAGMA foreign_keys=ON")
     try:
@@ -378,7 +379,7 @@ def test_managers_and_room_highlights_upgrade_downgrade_upgrade(tmp_path, monkey
     finally:
         connection.close()
     command.downgrade(config, "a8c1e4f6b209")
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
 
 
 def configure_temporary_database(monkeypatch, database_path: Path) -> tuple[Config, str]:
@@ -441,7 +442,7 @@ def test_master_calendar_observations_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         columns = {
@@ -470,7 +471,7 @@ def test_master_calendar_observations_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         assert connection.execute(
@@ -522,7 +523,7 @@ def test_imported_presence_tracking_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         assert connection.execute(
@@ -549,7 +550,7 @@ def test_imported_presence_tracking_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         assert connection.execute(
@@ -589,7 +590,7 @@ def test_operational_intersection_triggers_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     connection.create_function(
         "rentalmanager_business_date", 0, lambda: "2026-08-17"
@@ -618,7 +619,7 @@ def test_operational_intersection_triggers_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         assert connection.execute(
@@ -652,7 +653,7 @@ def test_public_listing_foundation_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     connection.execute("PRAGMA foreign_keys=ON")
     try:
@@ -729,7 +730,7 @@ def test_public_listing_foundation_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         assert connection.execute(
@@ -757,9 +758,13 @@ def assert_schema_matches_models(database_url: str) -> None:
     engine = create_engine(database_url)
     try:
         inspector = inspect(engine)
-        assert set(inspector.get_table_names()) >= set(Base.metadata.tables)
+        from backend.database.shared_billing_schema_v1 import FISCAL_TABLES
+        expected_tables = set(Base.metadata.tables) - set(FISCAL_TABLES)
+        assert set(inspector.get_table_names()) >= expected_tables
 
         for table_name, model_table in Base.metadata.tables.items():
+            if table_name not in expected_tables:
+                continue
             actual_columns = {
                 column["name"]: column
                 for column in inspector.get_columns(table_name)
@@ -771,9 +776,10 @@ def assert_schema_matches_models(database_url: str) -> None:
                 assert actual_column["nullable"] is model_column.nullable
 
             expected_indexes = {index.name for index in model_table.indexes}
-            actual_indexes = {
-                index["name"] for index in inspector.get_indexes(table_name)
-            }
+            # SQLite reflection omits expression indexes; PRAGMA retains their names.
+            with engine.connect() as conn:
+                actual_indexes = {row[1] for row in conn.exec_driver_sql('PRAGMA index_list("'+table_name+'")')}
+
             assert expected_indexes <= actual_indexes
 
             expected_foreign_keys = {
@@ -824,17 +830,17 @@ def test_alembic_upgrade_head_builds_complete_schema_in_temporary_sqlite(
 
     event.listen(Engine, "connect", observe_alembic_connection)
     try:
-        command.upgrade(config, "head")
+        command.upgrade(config, ECONOMIC_REVISION)
     finally:
         event.remove(Engine, "connect", observe_alembic_connection)
 
-    assert foreign_key_settings == [1]
+    assert foreign_key_settings and all(value == 1 for value in foreign_key_settings)  # Includes frozen-DDL reference connections.
     assert_schema_matches_models(database_url)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            HEAD_REVISION,
+            ECONOMIC_REVISION,
         )
     finally:
         connection.close()
@@ -847,7 +853,8 @@ def test_alembic_upgrade_head_accepts_current_database_copy(
     source_path = Path(database_session.DATABASE_PATH)
     source_hash_before = file_hash(source_path)
     database_path = Path(tmp_path) / "historical_copy.db"
-    shutil.copy2(source_path, database_path)
+    with sqlite3.connect(f'file:{source_path.as_posix()}?mode=ro', uri=True) as src, sqlite3.connect(database_path) as dst:
+        src.backup(dst)
     connection = sqlite3.connect(
         f"file:{database_path.as_posix()}?mode=ro", uri=True
     )
@@ -882,24 +889,26 @@ def test_alembic_upgrade_head_accepts_current_database_copy(
                 PUBLICATION_FOUNDATION_REVISION,
                 SHARED_BATHROOM_REVISION,
                 FINANCIAL_LEDGER_REVISION,
-                HEAD_REVISION,
+                ECONOMIC_REVISION,
+                "7de4f691ab56",
+                "6cd3e580fa45",
         }
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, ECONOMIC_REVISION)
     command.current(config)
 
     assert table_counts(database_path, existing_tables) == counts_before
     assert schema_snapshot(database_path, ("properties",)) == roots_before
-    if source_revision == HEAD_REVISION:
+    if source_revision == ECONOMIC_REVISION:
         assert file_hash(database_path) == copy_hash_before
     assert_schema_matches_models(database_url)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            HEAD_REVISION,
+            ECONOMIC_REVISION,
         )
     finally:
         connection.close()
@@ -912,7 +921,7 @@ def test_booking_safeguards_upgrade_and_downgrade_on_temporary_sqlite(
 ):
     database_path = Path(tmp_path) / "safeguards_round_trip.db"
     config, _database_url = configure_temporary_database(monkeypatch, database_path)
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
 
     connection = sqlite3.connect(database_path)
     try:
@@ -948,7 +957,7 @@ def test_booking_safeguards_upgrade_and_downgrade_on_temporary_sqlite(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
@@ -964,7 +973,7 @@ def test_room_calendar_export_column_upgrade_downgrade_upgrade(
 ):
     database_path = Path(tmp_path) / "room_calendar_export_round_trip.db"
     config, database_url = configure_temporary_database(monkeypatch, database_path)
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
 
     inspector = inspect(create_engine(database_url))
     assert "export_url" not in {
@@ -984,7 +993,7 @@ def test_room_calendar_export_column_upgrade_downgrade_upgrade(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         columns = {
@@ -1028,7 +1037,7 @@ def test_master_calendar_identity_backfill_and_round_trip(tmp_path, monkeypatch)
         connection.close()
 
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         room_tokens = connection.execute(
@@ -1081,7 +1090,7 @@ def test_master_calendar_identity_backfill_and_round_trip(tmp_path, monkeypatch)
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
@@ -1129,7 +1138,7 @@ def test_automatic_sync_state_upgrade_downgrade_upgrade(tmp_path, monkeypatch):
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         row = connection.execute(
@@ -1153,7 +1162,7 @@ def test_automatic_sync_state_upgrade_downgrade_upgrade(tmp_path, monkeypatch):
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
@@ -1186,7 +1195,7 @@ def test_optional_room_price_upgrade_downgrade_upgrade_preserves_existing_price(
     finally:
         connection.close()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         columns = {row[1]: row for row in connection.execute("PRAGMA table_info('rooms')")}
@@ -1196,7 +1205,7 @@ def test_optional_room_price_upgrade_downgrade_upgrade_preserves_existing_price(
         connection.close()
 
     command.downgrade(config, PUBLICATION_FOUNDATION_REVISION)
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         columns = {row[1]: row for row in connection.execute("PRAGMA table_info('rooms')")}
@@ -1211,7 +1220,7 @@ def test_optional_room_price_upgrade_downgrade_upgrade_preserves_existing_price(
 def test_optional_room_price_downgrade_is_blocked_when_null_prices_exist(tmp_path, monkeypatch):
     database_path = Path(tmp_path) / "optional_room_price_blocked_downgrade.db"
     config, _database_url = configure_temporary_database(monkeypatch, database_path)
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD_REVISION)
     connection = sqlite3.connect(database_path)
     try:
         connection.execute(

@@ -20,11 +20,11 @@ from backend.models.room_calendar import RoomCalendar
 from backend.services.ical_sync_service import IcalSyncService
 
 
-def migrated_database(tmp_path, monkeypatch, name="safeguards.db"):
+def migrated_database(tmp_path, monkeypatch, name="safeguards.db", revision="8ef507a2bc67"):
     path = Path(tmp_path) / name
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path.as_posix()}")
     monkeypatch.setenv("ALEMBIC_REQUIRE_TEMPORARY_DATABASE", "1")
-    command.upgrade(Config("alembic.ini"), "head")
+    command.upgrade(Config("alembic.ini"), revision)
     return path
 
 
@@ -254,7 +254,7 @@ def test_booking_write_without_business_date_function_fails_closed(
 def test_downgrade_refuses_existing_historical_overlaps(
     tmp_path, monkeypatch
 ):
-    path = migrated_database(tmp_path, monkeypatch, "downgrade_history.db")
+    path = migrated_database(tmp_path, monkeypatch, "downgrade_history.db", revision="f8b2d4e6a405")
     connection = sqlite_connection(path)
     try:
         seed_rooms(connection)
@@ -292,7 +292,7 @@ def test_safeguard_migration_stops_on_historical_overlap(tmp_path, monkeypatch):
     connection.close()
 
     with pytest.raises(RuntimeError, match="historical overlaps"):
-        command.upgrade(config, "head")
+        command.upgrade(config, "8ef507a2bc67")
 
 
 @pytest.mark.alembic_audit

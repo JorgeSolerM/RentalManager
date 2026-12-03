@@ -11,20 +11,25 @@ from backend.database.base import Base
 from tests.unit.test_owner_transfer_recoveries import sample,paid,register,extra,incidents,recoveries,recover,pay,bank_return
 
 
-def test_additive_migration_guards_and_preservation(tmp_path,monkeypatch):
+def test_additive_migration_guards_and_preservation(tmp_path,monkeypatch,request):
     spec=importlib.util.spec_from_file_location('migration',Path('alembic/versions/39a0b257cd12_owner_transfer_recoveries.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     assert m.down_revision=='289fa146bc01' and m.depends_on is None
     metadata=MetaData()
     for table in Base.metadata.sorted_tables:
-        if table.name not in m.TABLES:table.to_metadata(metadata)
+        table.to_metadata(metadata)
     engine=create_engine('sqlite:///'+(tmp_path/'migration.db').as_posix());metadata.create_all(engine)
     with engine.begin() as c:
+        # Full metadata resolves later foreign keys; remove only empty target tables
+        # to reproduce this historical revision before its roundtrip.
+        for table in reversed(Base.metadata.sorted_tables):
+            if table.name in set(m.TABLES):
+                c.exec_driver_sql('DROP TABLE "' + table.name + '"')
         for action in ('update','delete'):c.execute(text(f"CREATE TRIGGER owner_payouts_immutable_{action} BEFORE {action.upper()} ON owner_payouts BEGIN SELECT RAISE(ABORT,'immutable'); END"))
         original=c.execute(text("select name,sql from sqlite_master where type='trigger'")).fetchall()
         with Operations.context(MigrationContext.configure(c)):m.upgrade();m.downgrade();m.upgrade()
         for name,sql in original:assert c.execute(text('select sql from sqlite_master where name=:n'),dict(n=name)).scalar()==sql
     with Session(engine) as db:
-        data=sample.__wrapped__(db,monkeypatch);s,p,a=paid.__wrapped__(db,data)
+        data=sample.__wrapped__(db,monkeypatch,request);s,p,a=paid.__wrapped__(db,data)
         ret=bank_return(db,s,p,amount='10');i=register(db,s,p,amount='90')
         view=recoveries.link_preview(db,i.id,return_id=ret.id,reason='Synthetic documentary link')
         recoveries.link_return(db,i.id,return_id=ret.id,reason='Synthetic documentary link',expected=view['fingerprint'],request_key=str(uuid4()),confirmed=True)

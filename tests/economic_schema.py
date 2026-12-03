@@ -22,6 +22,13 @@ def install(connection):
     for statement in SQL:
         connection.exec_driver_sql(statement)
     ensure_historical(connection)
+    # Apply the same successor guard as the directed migration, not a second definition.
+    path = _revision_path.with_name('8ef507a2bc67_reconcile_shared_billing.py')
+    spec = importlib.util.spec_from_file_location('ownership_transition_revision', path)
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    actual = connection.exec_driver_sql("SELECT sql FROM sqlite_master WHERE name=?", (module.NAME,)).scalar()
+    if module.normalize(actual or '') != module.normalize(module.current_sql()):
+        module.replace_guard(connection, module.previous_sql(), module.current_sql())
 
 @event.listens_for(Base.metadata, 'after_create')
 def after_create(metadata, connection, **kwargs):
