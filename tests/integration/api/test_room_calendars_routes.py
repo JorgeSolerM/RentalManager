@@ -243,7 +243,10 @@ def test_sync_endpoint_uses_independent_session_and_committed_data_is_visible(
 
     app.dependency_overrides[get_db] = independent_db
     try:
-        with TestClient(app) as independent_client:
+        from tests.admin_browser_client import AdminBrowserClient
+        with AdminBrowserClient(app) as independent_client:
+            independent_client.get('/settings/')
+            request_sessions.clear()
             response = independent_client.post(
                 f"/room-calendars/{calendar_id}/sync", follow_redirects=False
             )

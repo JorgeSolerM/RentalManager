@@ -86,13 +86,15 @@ def test_imported_booking_ui_only_enables_local_fields():
     assert "/bookings/update-imported-local/" in source
     assert 'this.guestName.disabled = false' in source
     assert '[this.checkIn, this.checkOut, this.price, this.notes]' in source
-    assert 'this.guestName.required = !readOnly' in source
+    assert 'this.guestName.required = creating' in source
+    assert 'this.guestName.readOnly = readOnly' in source
     assert '"Guardar datos locales"' in source
     assert "externalBlockDeletable" in source
     assert '"Eliminar bloqueo"' in source
     assert 'this.form.action = `/bookings/delete/${this.bookingId}`' in source
     assert "bookingImportedNotice" in modal
-    assert "únicamente pueden modificarse el huésped y las fechas previstas" in modal
+    assert "únicamente pueden modificarse las fechas previstas" in modal
+    assert "Las personas y roles locales se gestionan aparte" in modal
     assert 'name="expected_arrival_date"' in modal
     assert 'name="expected_departure_date"' in modal
 

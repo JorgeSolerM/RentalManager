@@ -334,3 +334,15 @@ El Roadmap será revisado y actualizado al finalizar cada sprint importante.
 ## Estado del candidato de correcciones A-01/A-02/M-01 — 29/11/2026
 
 Implementadas en entorno aislado la protección SQL del histórico, las operaciones mínimas de cargos extraordinarios/fianzas y la idempotencia del alta de gastos. Pendientes de revisión y autorización de despliegue. No se declara cerrado el resto de incidencias de auditoría ni validado funcionalmente el bloque económico. El piloto continúa sin autorizar y permanece congelado el desarrollo de nuevas funcionalidades.
+
+## Estabilización del circuito económico — 02/12/2026
+
+El bloque A-01/A-02/M-01 anterior está desplegado en 7de4f691ab56 y publicado en 1c9937205ad6b00f1f5e01b0f822283399eb5859. El estado pendiente indicado en la entrada del 29/11 es histórico.
+
+El candidato aislado de estabilización repara M-02, los contratos de M-06/B-01, reduce consultas duplicadas de M-04 y corrige la transición temporal de titularidades. Su informe y manifiesto se encuentran en `data/runtime/stabilization-20261202`. No está desplegado. Las lecturas globales y su coste residual se documentan explícitamente. M-03, M-05 y B-02 siguen abiertos; el 503 transitorio continúa sin causa demostrada.
+
+No se incorporan funcionalidades nuevas. La revisión manual integral y la autorización del piloto siguen pendientes. Cualquier despliegue requiere revisión del informe definitivo, respaldo consistente y autorización.
+
+## Despliegue de estabilización — 03/12/2026
+
+El candidato stabilization-20261202 está instalado en 8ef507a2bc67. Se conservan 87 tablas, 182 índices, 171 triggers y todas las filas; solo cambia el guard de titularidades. La rama fiscal no se ejecutó. Véase STABILIZATION_20261202.md para el cierre y las limitaciones. Siguen abiertas M-03, M-05, B-02, la deuda de escala M-04, el 503 sin causa demostrada y la comprobación real iCal. No se inician nuevas correcciones. La validación manual integral y el piloto siguen pendientes.

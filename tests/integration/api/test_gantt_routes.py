@@ -137,7 +137,19 @@ def test_month_columns_have_uniform_width_and_daily_fraction_geometry():
     assert "width=`${this.monthWidth}px`" in source
     assert "left=`${index*this.monthWidth}px`" in source
     assert "dayIndex/month.days" in source
-    assert "fraction*month.days+1e-9" in source
+    # Execute the inverse geometry instead of requiring an obsolete epsilon spelling.
+    import subprocess
+    script="""
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx={document:{addEventListener(){}}};vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('backend/static/js/gantt.js','utf8')+';globalThis.g=RMGantt',ctx);
+const g=ctx.g;g.data={window:{start:'2026-01-01',end:'2026-04-01'}};g.months=g.buildMonths();
+for(const width of [84,116,240,480]){g.monthWidth=width;
+for(let days=0;days<=90;days+=0.25){const date=Date.UTC(2026,0,1)+days*86400000;
+assert.ok(Math.abs(g.dateAtPosition(g.datePosition(date))-date)<0.001);}}
+"""
+    result=subprocess.run(['node','-e',script],capture_output=True,text=True)
+    assert result.returncode==0,result.stderr
     assert "this.months.length*this.monthWidth" in source
     assert "pixelsPerDay" not in source
 

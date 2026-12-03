@@ -25,6 +25,7 @@ def admin(db_session,tmp_path,monkeypatch):
 
 def csrf(c,p):
     r=c.get(f'/properties/{p.id}/geolocation');assert r.status_code==200
+    c.headers['X-RM-CSRF']=c.cookies['rm_admin_csrf']
     return html.unescape(re.search('name="csrf" value="([^"]+)"',r.text)[1])
 
 
@@ -47,7 +48,7 @@ def test_retry_csrf_origin_and_stale_address(admin,db_session,monkeypatch):
     p.street_number='11';db_session.commit()
     assert c.post(url,data={'csrf':token}).status_code==403 and not called
     token=csrf(c,p)
-    r=c.post(url,data={'csrf':token},headers={'Origin':'null','Sec-Fetch-Site':'same-origin'})
+    r=c.post(url,data={'csrf':token},headers={'Sec-Fetch-Site':'same-origin'})
     assert r.status_code==200 and 'Ubicación verificada' in r.text and len(called)==1
 
 

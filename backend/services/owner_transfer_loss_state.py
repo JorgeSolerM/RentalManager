@@ -5,16 +5,16 @@ from sqlalchemy import select
 from backend.models.owner_transfer_regularization import OwnerTransferRegularizationOperation as Operation
 from backend.models.owner_transfer_recovery import OwnerTransferRecovery
 
-def loss_state(db, incident):
-    rows=list(db.scalars(select(Operation).where(Operation.incident_id==incident.id).order_by(Operation.id)))
+def loss_state(db, incident, *, loss_operations=None, recovery_context=None):
+    rows=([r for r in loss_operations if r.incident_id==incident.id] if loss_operations is not None else list(db.scalars(select(Operation).where(Operation.incident_id==incident.id).order_by(Operation.id))))
     recognized=[r for r in rows if r.kind=='recognize']
     assigned={r.loss_id:r for r in rows if r.kind=='responsibility'}
-    recoveries=list(db.scalars(select(OwnerTransferRecovery).where(OwnerTransferRecovery.incident_id==incident.id)))
+    recoveries=([r for r in recovery_context[0] if r.incident_id==incident.id] if recovery_context is not None else list(db.scalars(select(OwnerTransferRecovery).where(OwnerTransferRecovery.incident_id==incident.id))))
     received=sum((r.amount for r in recoveries),Decimal('0'))
     outstanding=incident.affected_amount-received
     total=sum((r.amount for r in recognized),Decimal('0'))
     from backend.services.owner_recovery_adjustment_state import adjustment_state, raw
-    adjustments=adjustment_state(db,incident.id,loss_operations=rows) if recognized else dict(residual={},pending={},rows=[])
+    adjustments=adjustment_state(db,incident.id,recovery_context=recovery_context,loss_operations=rows) if recognized else dict(residual={},pending={},rows=[])
     current=sum(adjustments['residual'].values(),Decimal('0'))
     later=any(v>0 for v in adjustments['pending'].values())
     responsibilities=[dict(loss_id=r.id,amount=str(r.amount),responsible=assigned.get(r.id,r).responsible,

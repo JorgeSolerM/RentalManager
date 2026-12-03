@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 (async()=>{
  const [base,id,payload,out]=process.argv.slice(2),values=JSON.parse(payload);
  assert.equal(new URL(base).hostname,'127.0.0.1');fs.mkdirSync(out,{recursive:true});
- const browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage();
+ const browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-gpu']});const page=await browser.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  if(process.env.RM_TEST_BOOTSTRAP) await page.route('https://cdn.jsdelivr.net/**',route=>{
   const file=path.join(process.env.RM_TEST_BOOTSTRAP,new URL(route.request().url()).pathname.split('/').pop());

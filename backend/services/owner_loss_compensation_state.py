@@ -6,13 +6,14 @@ from backend.models.owner_loss_compensation import OwnerLossCompensationAuthoriz
 ZERO = Decimal('0')
 
 
-def compensation_state(db, owner_id, settlement_id):
+def compensation_state(db, owner_id, settlement_id, *, recovery_context=None, loss_operations=None):
     auth = list(db.scalars(select(Authorization).where(Authorization.owner_id == owner_id).order_by(Authorization.id)))
     apps = list(db.scalars(select(Application).where(Application.owner_id == owner_id).order_by(Application.id)))
     from backend.services.owner_recovery_adjustment_state import adjustment_state, net_application, raw
     from backend.services.owner_transfer_state import recovery_state
-    recovery_context = recovery_state(db, incident_ids={a.incident_id for a in auth})
-    projections = {incident_id: adjustment_state(db, incident_id, recovery_context) for incident_id in {a.incident_id for a in auth}}
+    if recovery_context is None:
+        recovery_context = recovery_state(db, incident_ids={a.incident_id for a in auth})
+    projections = {incident_id: adjustment_state(db, incident_id, recovery_context, None if loss_operations is None else [r for r in loss_operations if r.incident_id==incident_id]) for incident_id in {a.incident_id for a in auth}}
     current = [a for a in apps if a.settlement_id == settlement_id]
     blockers = []
     for a in auth:

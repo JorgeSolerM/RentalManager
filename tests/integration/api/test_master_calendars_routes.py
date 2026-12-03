@@ -175,7 +175,7 @@ def test_workspace_uses_configured_origin_and_never_request_host(client, db_sess
     assert "Revocar y generar nuevas URLs" in response.text
     assert "Aún no se han observado consultas externas." in response.text
     assert 'name="export_url"' not in response.text
-    assert 'name="referrer" content="no-referrer"' in response.text
+    assert response.headers['referrer-policy'] == 'same-origin'  # No cross-origin leakage; local CSRF retains origin.
 
 
 def test_independent_http_sessions_see_regenerated_token(tmp_path):

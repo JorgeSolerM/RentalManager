@@ -438,12 +438,13 @@ class FinancialService:
             return self._fail(db, str(exc))
         return OperationResult(success=True, data=db.get(Payment,payment_id))
 
-    def _charge_allocated(self, db, charge_id):
+    def _charge_allocated(self, db, charge_id, *, applied=None):
         total=ZERO
         for allocation,payment in self.repository.allocations_for_charge(db,charge_id):
             if payment.lifecycle=="posted": total += allocation.amount if payment.direction=="receipt" else -allocation.amount
         from backend.services.deposit_balance import deposit_effects
-        _, applied = deposit_effects(db, charge_id)
+        if applied is None:
+            _, applied = deposit_effects(db, charge_id)
         return (total-applied).quantize(CENT)
 
     def allocate(self, db, payment_id, charge_id, amount):
@@ -463,9 +464,10 @@ class FinancialService:
     def charge_balance(self, db, charge_id, today=None):
         charge=self.repository.get_charge(db,charge_id)
         if charge is None: return None
-        allocated=self._charge_allocated(db,charge_id); original=charge.amount if charge.direction=="debit" else -charge.amount
+        original=charge.amount if charge.direction=="debit" else -charge.amount
         from backend.services.deposit_balance import deposit_effects
         released, applied = deposit_effects(db, charge_id)
+        allocated=self._charge_allocated(db,charge_id,applied=applied)
         original -= released + applied
         outstanding=ZERO if charge.lifecycle=="void" else original-allocated
         status="void" if charge.lifecycle=="void" else ("credit" if charge.direction=="credit" else ("paid" if outstanding==ZERO else "partial" if allocated>ZERO else "unpaid"))

@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
  const [base, incident, loss, settlement, out] = process.argv.slice(2);
  assert.equal(new URL(base).hostname, '127.0.0.1');
  fs.mkdirSync(out, { recursive: true });
- const browser = await chromium.launch({channel:'msedge',headless:true});
+ const browser = await chromium.launch({channel:'msedge',headless:true,args:['--disable-gpu']});
  const page = await browser.newPage();
  const errors=[];page.on('pageerror', e=>errors.push(e.message));
  if(process.env.RM_TEST_BOOTSTRAP) await page.route('https://cdn.jsdelivr.net/**', route => {

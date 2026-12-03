@@ -21,10 +21,14 @@ class ManualPaymentService:
         self.finance = FinancialService()
 
     def pending(self, db, booking_id):
-        return [(c, self.finance.charge_balance(db, c.id).outstanding_amount)
-                for c in self.finance.repository.list_charges(db, booking_id)
-                if c.lifecycle == 'posted' and c.direction == 'debit'
-                and self.finance.charge_balance(db, c.id).outstanding_amount > ZERO]
+        pending = []
+        for charge in self.finance.repository.list_charges(db, booking_id):
+            if charge.lifecycle != 'posted' or charge.direction != 'debit':
+                continue
+            outstanding = self.finance.charge_balance(db, charge.id).outstanding_amount
+            if outstanding > ZERO:
+                pending.append((charge, outstanding))
+        return pending
 
     def propose(self, db, booking_id, amount):
         remaining = self.finance._money(amount, allow_zero=False)

@@ -95,7 +95,7 @@ def test_property_service_and_repository_cover_lookup_order_update_and_toggle(
     assert service.update_property(
         db_session, alfa.id, alfa.name, alfa.alias, alfa.street,
         alfa.street_number, alfa.floor, alfa.door, "Alicante",
-        alfa.owner, alfa.notes,
+        alfa.notes,
     ).success is True
     assert service.get_by_id(db_session, alfa.id).city == "Alicante"
     assert service.toggle_property(db_session, alfa.id).data.active is False

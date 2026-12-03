@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import event, select
 
 from backend.models.property import Property
@@ -214,12 +215,13 @@ def test_room_listing_shows_compact_ordered_platform_health_without_secrets(
     assert "ZULU_TOKEN" not in html
 
 
-def test_room_listing_platform_loading_has_no_query_per_room(client, db_session):
+@pytest.mark.parametrize("room_count", [1, 6, 30])
+def test_room_listing_platform_loading_has_no_query_per_room(client, db_session, room_count):
     property_obj = create_property(db_session)
     platform = Platform(name="Shared", slug="shared", active=True)
     db_session.add(platform)
     db_session.flush()
-    for index in range(6):
+    for index in range(room_count):
         room = Room(
             property_id=property_obj.id, code=f"H{index:02}",
             display_order=index, base_price=350, active=True,
@@ -246,8 +248,11 @@ def test_room_listing_platform_loading_has_no_query_per_room(client, db_session)
         event.remove(db_session.bind, "before_cursor_execute", count_selects)
 
     assert response.status_code == 200
-    assert len(selects) == 3
-    assert response.text.count("Shared &middot; Automatización pausada") == 12
+    # The ownership loader added one fixed query; platform loading must stay constant.
+    assert len(selects) == 4
+    assert sum('FROM property_ownerships' in sql for sql in selects) == 1
+    assert sum('FROM room_calendars' in sql for sql in selects) == 1
+    assert response.text.count("Shared &middot; Automatización pausada") == 2 * room_count
 
 
 def test_archived_room_actions_and_labels_are_exposed_without_active_column(

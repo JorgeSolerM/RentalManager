@@ -102,10 +102,11 @@ def test_remote_signed_identity_and_post_search(config, key):
 
 @pytest.mark.parametrize('change', [
     {'exp': 1}, {'aud': 'wrong'}, {'iss': 'https://other.cloudflareaccess.com'},
-    {'email': 'other@example.test'}, {'iat': int(time.time()) + 3600},
-    {'nbf': int(time.time()) + 3600}, {'type': 'service'},
+    {'email': 'other@example.test'}, {'iat': 'future'},
+    {'nbf': 'future'}, {'type': 'service'},
 ])
 def test_invalid_claims(config, key, change):
+    change = {name: int(time.time()) + 3600 if value == "future" else value for name, value in change.items()}
     with client_for(app_for(config, key), True, key) as c:
         assert c.get('/', headers={'Cf-Access-Jwt-Assertion': signed(key, **change)}).status_code == 401
 

@@ -172,7 +172,8 @@ def test_admin_render_privacy_and_csrf(client,db_session,nf):
     res=client.get('/reconciliation/netfincas');assert res.status_code==200
     assert IBAN not in res.text and 'data/runtime' not in res.text
     assert 'FAX NetFincas' in res.text and 'FIANZA_IMPORTE' in res.text
-    assert res.headers['cache-control']=='no-store'
+    assert {'private', 'no-store'} <= {part.strip().lower() for part in res.headers['cache-control'].split(',')}
+    assert not {'public'} & {part.strip().lower() for part in res.headers['cache-control'].split(',')}
     assert client.post('/reconciliation/netfincas/dry-run',data={}).status_code==403
     f=form_tokens(res.text);f.update(person_select='101',person_target_101=str(p.id),person_fields_101='email')
     preview=client.post('/reconciliation/netfincas/dry-run',data=f)
@@ -188,7 +189,7 @@ def test_no_referrer_form_origin(client,db_session,nf,site,status):
     svc,src,p,b,r=nf;enable(client,db_session,src)
     f=form_tokens(client.get('/reconciliation/netfincas').text)
     response=client.post('/reconciliation/netfincas/dry-run',data=f,
-        headers={'Origin':'null','Sec-Fetch-Site':site})
+        headers={'Origin':str(client.base_url).rstrip('/') if site=='same-origin' else 'null','Sec-Fetch-Site':site})
     assert response.status_code==status
 
 

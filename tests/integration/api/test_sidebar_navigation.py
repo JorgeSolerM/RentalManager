@@ -100,7 +100,8 @@ def test_global_sidebar_is_shared_by_long_content_sections(client):
     for path in ("/", "/properties/", "/gantt/", "/settings/", "/settings/platforms"):
         html = client.get(path).text
         assert 'class="app-shell d-flex"' in html
-        assert 'class="sidebar"' in html
+        assert re.search(r'class="[^"]*\bsidebar\b[^"]*"', html)
+        assert 'id="rmNavigation"' in html
         assert html.count('aria-label="Navegación principal"') == 1
 
 
@@ -114,7 +115,7 @@ def test_product_and_manager_identity_live_only_in_the_header():
 
     assert "RentalManager" not in sidebar
     assert "HSI Rents" not in sidebar
-    assert "RentalManager - HSI Rents" in header
+    assert 'RentalManager - HSI Rents' in re.sub(r'<[^>]+>', '', header)
     assert "sidebar-logo" not in sidebar
 
 
