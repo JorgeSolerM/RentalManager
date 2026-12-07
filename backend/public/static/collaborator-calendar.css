@@ -14,6 +14,9 @@
 .availability-table th,.availability-table td { box-sizing:border-box; border-right:1px solid #e0e7e2; border-bottom:1px solid #e0e7e2; text-align:center; }
 .availability-table thead th { position:sticky; top:0; height:40px; background:#e9f0ec; z-index:3; font-weight:700; }
 .availability-table thead tr:nth-child(2) th { top:40px; }
+.availability-table thead .month-heading { background:var(--month-color); color:white; font-size:1.2rem; font-weight:700; border-left:3px solid var(--month-color); }
+.availability-table .month-heading[colspan="1"],.availability-table .month-heading[colspan="2"] { width:160px; }
+.availability-table thead tr:nth-child(2) th { background:var(--month-light); color:#152342; }
 .availability-table .calendar-label { width:220px; min-width:220px; max-width:220px; position:sticky; left:0; z-index:2; background:white; padding:.55rem .7rem; text-align:left; overflow-wrap:anywhere; }
 .availability-table thead .calendar-label { z-index:5; background:#e9f0ec; }
 .calendar-label a { display:block; color:#1856b0; font-weight:700; text-decoration:underline; }
@@ -30,7 +33,7 @@
   .calendar-label .room-price + small { clear:both; }
 }
 .availability-table .week { min-width:34px; font-size:.65rem; overflow-wrap:normal; }
-.availability-table .month-start { border-left:2px solid #a9bcb0; }
+.availability-table .month-start { border-left:3px solid var(--month-color,#a9bcb0); }
 .availability-table { min-width:1860px; }
 .availability-table td { height:64px; }
 .availability-table .property-divider th { height:28px; background:#e9f0ec; color:#31513e; }
@@ -41,9 +44,9 @@
 .day-available { fill:#8cdbab; }
 .week-block { display:block; width:100%; height:48px; margin:auto; border-radius:4px; overflow:hidden; shape-rendering:crispEdges; }
 .availability-table td.week { padding:4px; }
-.calendar-navigation { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:.8rem 0; padding:.3rem; background:#eef2f8; border-radius:6px; }
+.calendar-navigation { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:.8rem 0; padding:.3rem; background:var(--month-color,#eef2f8); border-radius:6px; }
 .calendar-navigation[hidden] { display:none; }
-.calendar-navigation span { min-width:12rem; text-align:center; font-weight:700; text-transform:capitalize; }
+.calendar-navigation span { min-width:12rem; text-align:center; font-weight:700; font-size:1.2rem; color:white; }
 .calendar-navigation button { width:40px; height:40px; border:1px solid #c4d4ca; border-radius:6px; background:white; color:#176b45; font-size:1.6rem; cursor:pointer; }
 .calendar-navigation button:disabled { opacity:.35; cursor:default; }
 .calendar-navigation button:focus-visible { outline:3px solid #256c4b; outline-offset:2px; }
@@ -69,7 +72,7 @@
   /* The brand header is not fixed. One sticky container owns all three rows. */
   .calendar-header { position:sticky; top:0; z-index:6; background:#eef2f8; border-bottom:1px solid #c9d5ce; box-shadow:0 2px 3px #15234212; }
   .calendar-header .calendar-navigation { margin:0; height:52px; box-sizing:border-box; }
-  .calendar-mobile-weeks { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:center; height:48px; box-sizing:border-box; padding:0 .4rem 0 76px; background:#e9f0ec; font-size:.75rem; font-weight:700; text-align:center; }
+  .calendar-mobile-weeks { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:center; height:48px; box-sizing:border-box; padding:0 .4rem 0 76px; background:var(--month-light,#e9f0ec); color:#152342; font-size:.75rem; font-weight:700; text-align:center; }
   .calendar-mobile-weeks[data-week-count="1"] { grid-template-columns:repeat(1,minmax(0,1fr)); }
   .calendar-mobile-weeks[data-week-count="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .calendar-mobile-weeks[data-week-count="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -96,3 +99,36 @@
   .availability-table .property-divider th { display:block; height:auto; padding:.4rem 0; }
   .availability-table .property-divider th:last-child { display:none; }
 }
+
+/* CSP-safe palette: six approved stops, with intermediate swatches. */
+.month-tone-0 { --month-color:#21865b; --month-light:#e0eee8; }
+.month-tone-1 { --month-color:#1f8763; --month-light:#e0eee9; }
+.month-tone-2 { --month-color:#1d886a; --month-light:#dfeeea; }
+.month-tone-3 { --month-color:#1c8972; --month-light:#dfeeeb; }
+.month-tone-4 { --month-color:#1a897a; --month-light:#dfeeec; }
+.month-tone-5 { --month-color:#188a81; --month-light:#dfefed; }
+.month-tone-6 { --month-color:#168b89; --month-light:#deefee; }
+.month-tone-7 { --month-color:#1b8990; --month-light:#dfeeef; }
+.month-tone-8 { --month-color:#208698; --month-light:#e0eef1; }
+.month-tone-9 { --month-color:#25849f; --month-light:#e0eef2; }
+.month-tone-10 { --month-color:#2a82a6; --month-light:#e1eef3; }
+.month-tone-11 { --month-color:#2f7fae; --month-light:#e2edf4; }
+.month-tone-12 { --month-color:#347db5; --month-light:#e3edf5; }
+.month-tone-13 { --month-color:#4078b4; --month-light:#e4ecf5; }
+.month-tone-14 { --month-color:#4b73b2; --month-light:#e6ebf4; }
+.month-tone-15 { --month-color:#576fb1; --month-light:#e7ebf4; }
+.month-tone-16 { --month-color:#626ab0; --month-light:#e9eaf4; }
+.month-tone-17 { --month-color:#6e65ae; --month-light:#ebe9f4; }
+.month-tone-18 { --month-color:#7960ad; --month-light:#ece9f4; }
+.month-tone-19 { --month-color:#8160a8; --month-light:#ede9f3; }
+.month-tone-20 { --month-color:#885fa4; --month-light:#eee9f2; }
+.month-tone-21 { --month-color:#905f9f; --month-light:#efe9f2; }
+.month-tone-22 { --month-color:#975e9a; --month-light:#f0e8f1; }
+.month-tone-23 { --month-color:#9f5e96; --month-light:#f2e8f0; }
+.month-tone-24 { --month-color:#a65d91; --month-light:#f3e8f0; }
+.month-tone-25 { --month-color:#a85f85; --month-light:#f3e9ee; }
+.month-tone-26 { --month-color:#aa6278; --month-light:#f3e9ec; }
+.month-tone-27 { --month-color:#ad646c; --month-light:#f4e9ea; }
+.month-tone-28 { --month-color:#af665f; --month-light:#f4eae9; }
+.month-tone-29 { --month-color:#b16953; --month-light:#f4eae7; }
+.month-tone-30 { --month-color:#b36b46; --month-light:#f4eae5; }

@@ -71,20 +71,20 @@ test('bare URL works without fragment, token or session',async()=>{
 test('month arrows, limits and refresh preserve selection',async()=>{
   const x=await setup('');
   assert.equal(x.nodes['calendar-previous'].disabled,true);
-  assert.match(x.nodes['calendar-month'].textContent,/octubre/);
+  assert.match(x.nodes['calendar-month'].textContent,/Octubre\/26/);
   assert.equal(x.nodes['calendar-header'].hidden,false);
   assert.match(x.nodes['calendar-mobile-weeks'].children[0].title,/1\/11\/2026/);
   x.nodes['calendar-scroll'].scrollTop=900;
   x.nodes['calendar-next'].click();
-  assert.match(x.nodes['calendar-month'].textContent,/noviembre/);
+  assert.match(x.nodes['calendar-month'].textContent,/Noviembre\/26/);
   assert.match(x.nodes['calendar-mobile-weeks'].children[0].title,/2\/11\/2026/);
   assert.equal(x.nodes['calendar-scroll'].scrollTop,900);
   assert.equal(x.viewport.scrollY,900);
   assert.equal(x.nodes['calendar-next'].disabled,true);
-  await x.refresh();assert.match(x.nodes['calendar-month'].textContent,/noviembre/);
+  await x.refresh();assert.match(x.nodes['calendar-month'].textContent,/Noviembre\/26/);
   const selected=all(x.nodes['calendar-scroll']).filter(n=>n.tag==='td'&&n.className.includes('selected-week'));
   assert.equal(selected.length,1);
-  x.nodes['calendar-previous'].click();assert.match(x.nodes['calendar-month'].textContent,/octubre/);
+  x.nodes['calendar-previous'].click();assert.match(x.nodes['calendar-month'].textContent,/Octubre\/26/);
 });
 
 test('chronological proportional segments merge equal days without seams',async()=>{

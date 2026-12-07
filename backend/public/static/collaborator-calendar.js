@@ -15,6 +15,16 @@
   previous.addEventListener('click',()=>navigate(-1));
   next.addEventListener('click',()=>navigate(1));
   const dayLabel = value => new Intl.DateTimeFormat('es-ES', {timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
+  const monthTitle = value => {
+    const date=new Date(value+'T12:00:00Z');
+    const name=new Intl.DateTimeFormat('es-ES',{month:'long',timeZone:'UTC'}).format(date);
+    return name.charAt(0).toUpperCase()+name.slice(1)+'/'+String(date.getUTCFullYear()).slice(-2);
+  };
+  // 31 external CSS swatches preserve all six stops and seven-month edge views.
+  const monthClass=(index,count)=>'month-tone-'+(count>1?Math.round(index*30/(count-1)):0);
+  const applyMonth=(node,tone)=>{
+    node.className=(node.className||'').replace(/\bmonth-tone-\d+\b/g,'').trim()+' '+tone;
+  };
   const priceLabel = value => {
     if (value === null || value === undefined || String(value).trim() === '') return 'Consultar precio';
     const amount=Number(value);
@@ -55,12 +65,18 @@
       week.clipped=week.dates.length<7;
       week.label=dayLabel(week.dates[0])+' – '+dayLabel(week.dates[week.dates.length-1])+(week.clipped?' (semana limitada al período consultado)':'');
       const short=value=>String(Number(value.slice(8)))+'/'+String(Number(value.slice(5,7)));
-      const cell=element('th',short(week.dates[0])+'–'+short(week.dates[week.dates.length-1])+(week.clipped?'*':''),'week'+(week.monthStart?' month-start':''));
+      const first=week.dates[0], lastDate=week.dates[week.dates.length-1];
+      const range=first.slice(0,7)===lastDate.slice(0,7)
+        ? Number(first.slice(8))+'–'+Number(lastDate.slice(8))
+        : short(first)+'–'+short(lastDate);
+      const cell=element('th',range+(week.clipped?'*':''),'week'+(week.monthStart?' month-start':''));
       cell.scope='col'; cell.title=week.label; cell.setAttribute('aria-label',week.label); days.append(cell);
       monthCells.push({cell,key});
     }
-    for (const group of monthGroups) {
-      const cell=element('th', new Intl.DateTimeFormat('es-ES',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(group.date+'T12:00:00Z')));
+    for (const [index,group] of monthGroups.entries()) {
+      group.tone=monthClass(index,monthGroups.length);
+      const cell=element('th',monthTitle(group.date),'month-heading');
+      applyMonth(cell,group.tone);
       cell.colSpan=group.count; cell.scope='colgroup'; months.append(cell);
       group.header=cell;
     }
@@ -108,6 +124,7 @@
       }
       table.append(body);
     }
+    for (const item of monthCells) applyMonth(item.cell,monthGroups.find(group=>group.key===item.key).tone);
     const left=region.scrollLeft, top=region.scrollTop;
     region.replaceChildren(table); region.hidden=count===0; region.scrollLeft=left; region.scrollTop=top;
     const flatBody=element('tbody');
@@ -152,7 +169,9 @@
         const source=monthCells.find(item=>item.cell.scope==='col' && item.cell.title===week.label).cell;
         const heading=element('span',source.textContent); heading.title=week.label; heading.setAttribute('aria-label',week.label); return heading;
       }));
-      monthLabel.textContent=new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(group.date+'T12:00:00Z'));
+      monthLabel.textContent=monthTitle(group.date);
+      applyMonth(navigation,group.tone);
+      applyMonth(mobileWeeks,group.tone);
       previous.disabled=index===0; next.disabled=index===monthGroups.length-1;
       if (scroll) region.scrollLeft=Math.max(0,group.header.offsetLeft-label.offsetWidth);
       // Column replacement must not let browser scroll anchoring move the reader.
