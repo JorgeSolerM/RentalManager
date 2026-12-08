@@ -71,11 +71,11 @@ body.gantt-layout .app-shell { width:100%; min-width:0; min-height:0; flex:1 1 a
  .gantt-filter-panel.is-open { display:flex; }
  .gantt-filter-panel > label { flex:1 1 12rem; min-width:0; }
  .gantt-filter-panel select { width:100%; }
- .gantt-label { padding-inline:.3rem; }
+ .gantt-label { padding-inline:.1rem; }
  .gantt-room-link { font-size:.8rem; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
  .gantt-room-identity { flex:1; }
  .gantt-room-reservations { min-height:44px; min-width:44px; }
- .gantt-room-row .gantt-label { align-content:center; flex-wrap:nowrap; gap:.15rem; }
+ .gantt-room-row .gantt-label { align-content:center; flex-wrap:nowrap; gap:0; }
  .gantt-booking { height:40px; }
  .gantt-booking-visual { font-size:.75rem; line-height:1.15; }
  .gantt-booking-dates,.gantt-booking-short .gantt-booking-dates { font-size:.65rem; }

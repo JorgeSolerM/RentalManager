@@ -101,3 +101,24 @@ adaptador en producción. `RM_LAYOUT_BOOTSTRAP_DIR` permite proporcionar copias
 locales de Bootstrap 5.3.7 solo al navegador de pruebas si el entorno bloquea
 el CDN. Sin URL explícita, esta prueba de navegador se omite; debe ejecutarse
 expresamente para validar un despliegue de presentación.
+
+
+## Ajustes táctiles de diciembre de 2026
+
+Se conserva la navegación y el diseño de escritorio. En teléfono, el Dashboard
+agrupa los indicadores secundarios en una fila; los enlaces de habitaciones,
+personas y reservas mantienen objetivos táctiles de 44 px. La columna del Gantt
+conserva sus 116 px y reduce únicamente el espacio interior para evitar cortar
+la palabra Habitación. En consulta remota las etiquetas indican Consultar.
+No se cambia JavaScript productivo, lógica económica ni autenticación.
+
+La regresión `tests/frontend/mobile_access_touch.test.cjs` utiliza la misma
+instancia sintética y variables RM_LAYOUT_* descritas arriba, en 360, 390, 430,
+768 y 1280 px, tanto local como remota. Comprueba navegación táctil, ficha de
+consulta, enlaces de contacto, ausencia de escrituras y desbordamientos.
+El candidato superó 1568 pruebas Python, 48 frontend y ambas matrices de
+navegador. Tras instalar los nueve archivos visuales se repitieron 122 pruebas
+Python de seguridad, CSRF, presentación y pagos tras devolución de fianza.
+El despliegue no requiere migraciones ni reinicio si las plantillas y hojas
+servidas ya coinciden con el manifiesto. La reversión restaura exclusivamente
+los nueve archivos visuales respaldados; nunca restaura la base de datos.

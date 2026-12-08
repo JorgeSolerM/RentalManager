@@ -188,7 +188,7 @@
 
                 </a>
                     {{ booking_names(booking) }}
-                <a href="#" class="booking-link text-decoration-none" data-booking-id="{{ booking.id }}" aria-label="Editar reserva {{ booking.id }}">
+                <a href="#" class="booking-link text-decoration-none" data-booking-id="{{ booking.id }}" aria-label="{{ 'Consultar' if request.state.admin_remote|default(false) else 'Editar' }} reserva {{ booking.id }}">
 
                     ·
 
