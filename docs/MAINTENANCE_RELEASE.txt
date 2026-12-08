@@ -1,0 +1,9 @@
+MANTENIMIENTO — PUBLICACIÓN 08/12/2026
+Candidato maintenance-20261208 instalado con autorización expresa.
+Migración aplicada exclusivamente: b7e56f931012 desde a6d45e820901.
+Datos preexistentes conservados; integridad y claves foráneas correctas.
+Respaldo y reversión: data/runtime/maintenance-deploy-20261208 (before.sqlite, backup/, control.py rollback).
+Reversión de código conserva la migración y el historial, sin restaurar SQLite sobre datos posteriores.
+Verificadas rutas productivas, preferencias/alertas, descargas permitidas en política remota y prohibición de escrituras remotas. Sin exposición pública ni caché privada.
+No se han repetido las 19 pruebas del candidato. Web pública y túnel conservados; emisión real deshabilitada.
+No se han alterado circuito económico, su entorno sintético, PWA, iCal o VERI*FACTU. Cambios pendientes y output/ conservados.

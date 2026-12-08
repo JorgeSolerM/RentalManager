@@ -28,7 +28,10 @@ def load(db):
  p=path(db)
  if not p.exists():return defaults()
  if p.stat().st_size>10000:raise ValueError('Configuración de alertas dañada.')
- try:return validate(json.loads(p.read_text(encoding='utf-8')))
+ try:
+  value=json.loads(p.read_text(encoding='utf-8'))
+  if isinstance(value,dict) and set(value)==set(TYPES)-{'maintenance'}:value={**value,'maintenance':defaults()['maintenance']}
+  return validate(value)
  except (ValueError,TypeError):raise ValueError('Configuración de alertas dañada; no se aplican valores supuestos.') from None
 
 

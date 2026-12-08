@@ -1,0 +1,38 @@
+MANTENIMIENTO — CANDIDATO AISLADO (08/12/2026)
+Base: 41120f42ce15d6be114c99e55ba0680ba02e8d7e, publicación de alertas.
+No desplegado. No habilita emisión documental real ni piloto económico.
+
+FUNCIONALIDAD
+Alta rápida: título e inmueble obligatorios; resto opcional o predeterminado.
+Estados pendiente, en curso y resuelta; reapertura y control de versión para evitar sobrescribir cambios concurrentes.
+Historial de actuaciones, cambios y adjuntos inmutable. No eliminación de incidencias.
+Filtros por inmueble, habitación, estado, prioridad, categoría y proveedor; accesos desde inmueble y habitación.
+Directorio reutiliza providers. Especialidad en tabla auxiliar; edición de contacto conserva datos fiscales, bancarios y económicos.
+Importes informativos EUR. Enlace opcional a gasto existente del mismo inmueble; no genera ni modifica operaciones económicas. Un enlace previo a un gasto posteriormente anulado se conserva y permite resolver la incidencia.
+Un aviso calculado por incidencia abierta. Resolver lo retira; reabrir lo recupera. Desactivación y escalado por días desde comunicación en configuración de alertas. No se inventan vencimientos.
+Adjuntos JPG/PNG/WebP/PDF hasta 10 MB; DOCX hasta 5 MB. Imágenes normalizadas sin metadatos; documentos conservados sin modificación. Cada incorporación recibe identidad propia y hash.
+Descargas autenticadas, almacenamiento documents-private/maintenance junto a la base; sin rutas públicas ni caché privada. Remoto solo consulta: sin altas, modificaciones, configuración ni subidas.
+
+MIGRACIÓN PROPUESTA
+b7e56f931012, origen a6d45e820901. Añade maintenance_issues, maintenance_events, maintenance_attachments, maintenance_provider_profiles e índices/protecciones de historial.
+No modifica tablas económicas ni proveedores existentes. Sin copia de datos reales.
+Antes de publicar: respaldo consistente de SQLite y almacén privado, verificar revisión de origen y hashes del manifiesto, detener únicamente el servicio administrativo, aplicar la migración e instalar componentes.
+Hay módulos productivos con rutas superpuestas en data/runtime/admin_netfincas_entry.py. Integrar las adiciones de app_factory y admin_read_policy conservando capacidades preexistentes: no sustituir a ciegas la política productiva por la copia del repositorio.
+Reversión preferida: restaurar componentes anteriores y conservar las cuatro tablas y adjuntos. downgrade rechaza eliminar tablas con datos; solo es admisible para esquema vacío.
+
+VALIDACIÓN
+19 casos específicos distintos superados. Cubren estados/reapertura, aviso único, independencia económica, relaciones, costes, proveedores, historial protegido, adjuntos válidos y rechazados, integridad/rollback, límite de streaming, CSRF, remoto firmado de solo lectura y exclusión pública, compatibilidad de preferencias y migración aditiva/reversión segura.
+Una primera prueba de tamaño falló en la infraestructura por usar 10 MB como identificador de pytest; se corrigió el identificador y pasó. Dos fixtures posteriores se ajustaron al esquema económico protegido y al DOCX sintético existente. No eran defectos productivos.
+Comprobación de navegador: alta, edición, actuaciones, subida/descarga, resolución/reapertura, configuración del aviso, filtros y enlaces. Sin desbordamiento en 360/390/768/1366 px; sin almacenamiento de datos privados en el navegador.
+No se han repetido las 24 pruebas de alertas ni auditorías anteriores.
+
+DEMOSTRACIÓN
+http://127.0.0.1:8799/maintenance (solo equipo servidor, datos sintéticos independientes).
+Ejemplos: goteo de cocina pendiente, persiana en curso, luminaria resuelta, incidencia creada/resuelta/reabierta en recorrido de navegador.
+Usar Nueva incidencia; completar título e inmueble; guardar; añadir actuación y adjunto; pasar a en curso/resuelta/reabrir y consultar Alertas > Incidencia de mantenimiento.
+No se solicita ejecutar esta validación ahora.
+
+LÍMITES
+Sin subtareas, listas obligatorias, avisos por actuación ni comunicaciones automáticas a proveedores.
+Adjuntos de uno en uno. Importes EUR. Categorías iniciales fijas. Historial identifica Administración local, no usuarios individuales.
+Requiere publicación posterior autorizada. Auditoría exhaustiva reservada al cierre del módulo.

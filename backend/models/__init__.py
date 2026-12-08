@@ -101,3 +101,5 @@ from backend.models.booking_economic_operation import BookingEconomicOperation
 
 from backend.models.document_archive import DocumentAttachment
 from backend.models.document import DocumentVersion, DocumentDefault, DocumentRecord, DocumentUse
+
+from backend.models.maintenance import MaintenanceIssue, MaintenanceEvent, MaintenanceAttachment, MaintenanceProviderProfile

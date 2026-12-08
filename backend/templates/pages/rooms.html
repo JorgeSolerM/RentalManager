@@ -16,6 +16,7 @@
 
 </div>
 
+<p><a class="btn btn-outline-secondary" href="/maintenance?property_id={{ property.id }}">Mantenimiento del inmueble</a></p>
 <section class="card card-body mb-4" aria-labelledby="propertyOwnersTitle">
     <h2 class="h5" id="propertyOwnersTitle">Propietarios</h2>
     {% set active_ownerships = property.ownerships|selectattr('active')|list %}

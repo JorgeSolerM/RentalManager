@@ -71,6 +71,8 @@ def create_app(initialize_database: bool = False) -> FastAPI:
         name="static",
     )
 
+    from backend.api.routers import maintenance
+    app.include_router(maintenance.router)
     from backend.api.routers import alerts
     app.include_router(alerts.router)
     app.include_router(documents.router)
@@ -108,4 +110,6 @@ def create_app(initialize_database: bool = False) -> FastAPI:
     from backend.core.admin_security import install_admin_security
     install_admin_security(app)
     app.add_middleware(DocumentUploadLimit)
+    from backend.core.maintenance_upload_limit import MaintenanceUploadLimit
+    app.add_middleware(MaintenanceUploadLimit)
     return app

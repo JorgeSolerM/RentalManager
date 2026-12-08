@@ -15,6 +15,7 @@ from backend.services.financial_service import FinancialService
 from backend.services.booking_economic_service import BookingEconomicService
 
 TYPES = {
+ 'maintenance': ('Incidencia de mantenimiento', [0, 7, 30], 'Escalado desde comunicación; no es un vencimiento'),
  'arrival': ('Próxima entrada', [7, 1], 'Antelación en días'),
  'departure': ('Próxima salida', [30, 15, 7], 'Antelación en días'),
  'unpaid_rent': ('Mensualidad impagada', [0, 7, 30], 'Escalado tras vencimiento registrado; nunca anticipa un impago'),
@@ -112,6 +113,11 @@ def calculate(db, settings, today=None):
       add('rent_review',b.id,b,when,'Aniversario orientativo',upcoming_priority((when-today).days,cfg['days']),f'Condiciones #{t.id} desde {t.effective_from:%d/%m/%Y}. Revisar si procede; sin índice, importe ni obligación inferidos.',f'/bookings/{b.id}/finance')
   if settings['documentation']['enabled']:
    _documents(db,by_id,today,settings['documentation'],add)
+  if settings['maintenance']['enabled']:
+   from backend.models.maintenance import MaintenanceIssue
+   for issue in db.scalars(select(MaintenanceIssue).where(MaintenanceIssue.state.in_(['pending','in_progress'])).options(selectinload(MaintenanceIssue.property))):
+    priority=min({'urgent':0,'high':0,'normal':1,'low':2}[issue.priority],elapsed_priority(max(0,(today-issue.reported_on).days),settings['maintenance']['days']))
+    alerts.append(Alert(f'maintenance:{issue.id}','maintenance',TYPES['maintenance'][0],issue.reported_on,'Fecha de comunicación',priority,('Pendiente' if issue.state=='pending' else 'En curso')+' · '+issue.title,issue.property_id,issue.property.name,None,issue.tenant_id,f'Incidencia #{issue.id}',f'/maintenance/issues/{issue.id}'))
  return alerts,warnings
 
 
