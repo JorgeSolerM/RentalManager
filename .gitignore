@@ -77,3 +77,11 @@ desktop.ini
 
 # Private documentary storage
 data/documents-private/
+
+# Integral private backups and recovery material
+data/system-private/
+data/system-backup.json
+data/backups/
+data/restore-sandboxes/
+*.rmbak
+*.rmkey

@@ -1,0 +1,1 @@
+.system-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.backup-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.backup-row code{overflow-wrap:anywhere;word-break:break-word}@media(max-width:767px){.backup-row{align-items:flex-start;flex-direction:column}}

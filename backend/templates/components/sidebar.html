@@ -43,6 +43,7 @@
     </ul>
 
     <ul class="sidebar-menu sidebar-menu-secondary">
+<li class="{{ 'active' if path.startswith('/system-status') }}"><a href="/system-status">Estado del sistema</a></li>
 <li class="{{ 'active' if path.startswith('/communications') }}"><a href="/communications">Comunicaciones</a></li>
 {% if not request.state.admin_remote %}<script defer src="{{ url_for('static',path='js/communication_context.js') }}"></script>{% endif %}
 <li class="{{ 'active' if path.startswith('/maintenance') }}"><a href="/maintenance">Mantenimiento</a></li>

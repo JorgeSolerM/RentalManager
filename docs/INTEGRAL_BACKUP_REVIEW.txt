@@ -1,0 +1,55 @@
+SISTEMA DE RESPALDO INTEGRAL — CANDIDATO AISLADO 2026-12-08
+Base: 972b9183ba06468fe538dc94ccb2bf4657e12863. Sin migración. No desplegado ni programado.
+
+Inventario y reutilización
+Existen snapshots SQLite históricos en data/, data/backups/ y respaldos/reversiones de despliegues en data/runtime/. No se han modificado. No se identificó una tarea periódica de respaldo integral RentalManager. Se reutilizan SQLite Online Backup, los hashes y vínculos documentales existentes, los diagnósticos /_ops, operational_status.probe_services y los eventos operativos redactados. No se incorpora un servicio permanente.
+
+Alcance
+SQLite, Word y PDF generados/adjuntos, vinculaciones de firmados, originales y variantes de fotografías, ficheros SEPA y liquidaciones referenciados, biblioteca/versiones de plantillas en SQLite, backend/plantillas/estáticos y migraciones, configuración y overlays activos enumerados. El perfil permite añadir ficheros y árboles explícitos. Las dependencias reinstalables, cachés, temporales y respaldos históricos quedan fuera. scope-proposed.json es una propuesta privada: revisar los lanzadores efectivos y cualquier configuración externa al proyecto antes del despliegue. No se ha respaldado producción con el nuevo motor.
+
+Coherencia y protección
+BEGIN IMMEDIATE reserva las escrituras mientras se captura SQLite mediante Online Backup y sus archivos; permite lecturas. Una carga o modificación concurrente incompatible hace fallar la copia en vez de publicarla incompleta. Se comparan hashes de referencias y tamaños/fechas durante la captura. La reserva se libera antes del cifrado/verificación: en producción hay que medir su duración con el volumen real antes de programar.
+Paquete AES-256-GCM, clave local protegida por DPAPI de la cuenta Windows y recuperación portátil cifrada mediante frase de al menos 16 caracteres y scrypt. La frase no se almacena. Temporales en carpeta privada con ACL; autenticación completa antes de consumir el ZIP. Verificación de hashes, referencias, integridad SQLite y claves foráneas antes de publicar y rotar. Bloqueos de proceso y base impiden solapamientos. Los temporales de un proceso terminado abruptamente pueden requerir limpieza local revisada; nunca se barren respaldos preexistentes.
+Fuentes técnicas: https://www3.sqlite.org/backup.html y https://cryptography.io/en/stable/hazmat/primitives/symmetric-encryption/ .
+
+Retención y horario
+Plan diario 04:00 Europe/Madrid; 7 fechas diarias, 4 semanas y 6 meses distintos. La unión evita duplicar físicamente paquetes. Las copias manuales están protegidas y pueden crecer sin límite: revisar su espacio. Solo se eliminan paquetes propios autenticados después de verificar la copia nueva. Las copias desconocidas o alteradas se conservan. Se exporta XML desactivado; no se registra ni activa ninguna tarea. La siguiente fecha de pantalla es una previsión, no una tarea activa.
+
+Operación local (tras autorizar publicación y preparar el perfil)
+Desde la aplicación instalada y con la cuenta Windows que custodiará DPAPI:
+  python -m backend.cli.integral_backup initialize --config PERFIL.json --recovery-file UNIDAD_SEGURA/recuperacion.rmkey
+  python -m backend.cli.integral_backup run --config PERFIL.json
+  python -m backend.cli.integral_backup verify --config PERFIL.json --id ID_COPIA
+  python -m backend.cli.integral_backup schedule-export --config PERFIL.json --output tarea-desactivada.xml
+La inicialización requiere destino nuevo vacío. Guardar la frase y el archivo de recuperación en custodia separada del ordenador principal; probar la frase antes de confiar en ella. No usar la frase sintética de las pruebas para producción. La cuenta de una futura tarea debe poder acceder a DPAPI, archivos y destino; activar/importar tareas requiere una decisión posterior.
+
+Recuperación aislada — procedimiento único
+1. Disponer de paquete .rmbak, metadatos .json, marcador .rentalmanager-backups y perfil de recuperación. Para otro ordenador, disponer también de .rmkey y su frase. Restaurar los archivos de la aplicación/herramienta desde una fuente fiable e instalar Python/dependencias y LibreOffice según los requisitos conservados. No arrancar servicios productivos.
+2. Preparar un perfil local con el mismo manager_id, database y media_root del respaldo; destination apunta a los paquetes, state_dir a una carpeta privada nueva, restore_root a una carpeta de pruebas. source_root identifica la ubicación original y puede no existir. Mantener schedule_enabled=false. Conservar configuración/perfil junto a la custodia de recuperación; no contiene la clave en claro.
+3. Crear state_dir con permisos privados usando backend.core.backup_crypto.private_directory. No ejecutar initialize sobre un destino que ya contiene copias: crearía otra clave y se rechazará.
+4. Verificar: python -m backend.cli.integral_backup verify --config PERFIL_RECUPERACION.json --id ID --recovery-file RECUPERACION.rmkey
+5. Restaurar: python -m backend.cli.integral_backup restore --config PERFIL_RECUPERACION.json --id ID --name prueba-nueva --recovery-file RECUPERACION.rmkey
+6. Revisar ISOLATED_RESTORE.json, SQLite, el archivo documental, Word/PDF y fotografías. Las rutas absolutas y credenciales recuperadas deben revisarse antes de abrir cualquier servicio. Nunca ejecutar automáticamente lanzadores ni tareas recuperadas. La restauración exige un nombre nuevo; no sobrescribe producción ni carpetas existentes. No existe endpoint HTTP de restauración.
+7. Solo tras una autorización distinta planificar el reemplazo productivo, servicios y credenciales del sistema operativo. Las credenciales de Windows, programas instalados y la configuración externa no enumerada se reconstituyen por separado.
+
+Estado y alertas
+Sección /system-status: última copia, previsión desactivada, tamaños/espacio, administración/web, dependencias, eventos redactados, copia manual, verificación y ajustes locales. Diagnóstico bajo demanda con caché de cinco minutos. El remoto solo lee y no dispara sondeos, cifrado, cambios ni restauraciones. Un problema actual produce una alerta estable y desaparece al resolverse; no se crean tareas ni avisos por cada operación. Sin caché privada del navegador.
+
+Validación
+13 pruebas específicas únicas superadas; repetición limitada a fallos/cambios: cierre explícito de conexiones SQLite en Windows, validación y recuperación sin origen disponible. Prueba completa: 98 tablas idénticas y 11 archivos recuperados (Word, PDF, firmado vinculado, fotografía, variantes y configuración). Corrupción, clave errónea, rutas manipuladas, archivos ausentes, retención, bloqueo, permisos remotos, CSRF, superficie pública y XML desactivado comprobados. Navegador: copia manual, verificación, cambio de hora/reversión a04:00, tamaños360/390/768/1366, sin desbordamiento ni almacenamiento privado. No se han repetido las diez pruebas anteriores de comunicaciones.
+
+Espacio y segunda copia
+Inventario sin comprimir aproximado: 0,74GiB por copia; hasta12,57GiB para17 copias automáticas, más copias manuales. Reserva conservadora recomendada:18GiB para retención, trabajo y20% de margen; libres aproximados27,2GiB enC:. Recalcular al crecer fotografías/documentos; el sistema rechaza capturas sin espacio de trabajo suficiente.
+Dropbox y OneDrive están instalados y sus carpetas presentes. Propuesta: conservar localmente y copiar únicamente paquetes cifrados y metadatos a UNO de esos destinos, verificando cuota, disponibilidad y recuperación tras autorización. No sincronizar temporales, SQLite activo, DPAPI ni la frase. Mantener recuperación offline/separada. Un disco externo desconectado ofrece otra opción; no se encontró un medio extraíble utilizable conectado. No se ha activado ninguna sincronización ni contratado servicios.
+
+Pendiente
+Autorizar despliegue, confirmar perfil exacto de archivos/configuración/lanzadores externos, elegir destino y custodia, medir duración del bloqueo en producción, decidir almacenamiento secundario y activación futura. Sin copia integral real ni restauración productiva en esta fase. El diagnóstico de la demostración es sintético, no prueba disponibilidad real de servicios.
+
+
+PUBLICACIÓN Y DOS DESTINOS — 2026-12-08
+Infraestructura publicada sin migración; programación y destino secundario desactivados.
+Configuración local editable en /system-status: rutas absolutas, explorador de carpetas del servidor, existencia/escritura/espacio, destino secundario opcional. Se detecta info.json del cliente Dropbox y se sugiere Backups/RentalManager sin activar ni crear una sincronización.
+La copia secundaria solo se intenta después del cifrado y verificación local; Windows niega lectores durante escritura del temporal, se verifica SHA-256 y se publica mediante renombrado en el mismo volumen. Metadatos de éxito publicados al final. No se usa la API ni se afirma sincronización en la nube. El fallo secundario conserva el paquete local y genera alerta separada. No se rotan copias secundarias ni se eliminan ubicaciones anteriores al cambiar ruta.
+Custodia de recuperación y destino definitivo pendientes de confirmación. No se ha generado una clave productiva ni una copia integral productiva: las operaciones manuales requieren inicializar la clave bajo la cuenta Windows que ejecuta administración. El archivo de recuperación se rechaza dentro de los destinos o del almacén DPAPI.
+La captura SQLite previa al despliegue mantuvo la reserva de escritura 0,042805 segundos. Es la medición del snapshot SQLite, no de todo el paquete de archivos. El motor registra write_lock_seconds de cada captura integral para comprobar el volumen real cuando se configure la clave. No se han repetido las 13 pruebas anteriores ni la restauración sintética. Se ejecutaron 10 pruebas nuevas y dos pruebas HTTP de seguridad afectadas.
+Reversión: conservar el respaldo de archivos y SQLite en data/runtime/backup-deploy-20261208; detener únicamente administración, ejecutar control.py rollback desde la misma carpeta y arrancar administración. No restaurar la base de datos: no hay migración ni cambios de datos de negocio. Conservar configuración, claves y respaldos añadidos posteriormente. No activar ni importar tareas XML.

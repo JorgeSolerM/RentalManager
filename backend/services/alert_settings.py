@@ -30,7 +30,7 @@ def load(db):
  if p.stat().st_size>10000:raise ValueError('Configuración de alertas dañada.')
  try:
   value=json.loads(p.read_text(encoding='utf-8'))
-  if isinstance(value,dict) and set(value)==set(TYPES)-{'maintenance'}:value={**value,'maintenance':defaults()['maintenance']}
+  if isinstance(value,dict) and set(value) in (set(TYPES)-{'system'},set(TYPES)-{'maintenance','system'}):value={**defaults(),**value}
   return validate(value)
  except (ValueError,TypeError):raise ValueError('Configuración de alertas dañada; no se aplican valores supuestos.') from None
 

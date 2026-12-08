@@ -71,6 +71,8 @@ def create_app(initialize_database: bool = False) -> FastAPI:
         name="static",
     )
 
+    from backend.api.routers import system_status
+    app.include_router(system_status.router)
     from backend.api.routers import communications
     app.include_router(communications.router)
     from backend.api.routers import maintenance

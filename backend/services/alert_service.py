@@ -15,6 +15,7 @@ from backend.services.financial_service import FinancialService
 from backend.services.booking_economic_service import BookingEconomicService
 
 TYPES = {
+ 'system': ('Estado del sistema', [0], 'Problemas actuales; no aplica antelación'),
  'maintenance': ('Incidencia de mantenimiento', [0, 7, 30], 'Escalado desde comunicación; no es un vencimiento'),
  'arrival': ('Próxima entrada', [7, 1], 'Antelación en días'),
  'departure': ('Próxima salida', [30, 15, 7], 'Antelación en días'),
@@ -118,6 +119,10 @@ def calculate(db, settings, today=None):
    for issue in db.scalars(select(MaintenanceIssue).where(MaintenanceIssue.state.in_(['pending','in_progress'])).options(selectinload(MaintenanceIssue.property))):
     priority=min({'urgent':0,'high':0,'normal':1,'low':2}[issue.priority],elapsed_priority(max(0,(today-issue.reported_on).days),settings['maintenance']['days']))
     alerts.append(Alert(f'maintenance:{issue.id}','maintenance',TYPES['maintenance'][0],issue.reported_on,'Fecha de comunicación',priority,('Pendiente' if issue.state=='pending' else 'En curso')+' · '+issue.title,issue.property_id,issue.property.name,None,issue.tenant_id,f'Incidencia #{issue.id}',f'/maintenance/issues/{issue.id}'))
+  if settings['system']['enabled']:
+   from backend.services.system_status import alerts as system_alerts
+   for item in system_alerts(db):
+    alerts.append(Alert('system:'+item['code'],'system',item['title'],None,'Problema actual',item['priority'],item['detail'],None,'Sistema',None,None,'Estado operativo','/system-status'))
  return alerts,warnings
 
 
