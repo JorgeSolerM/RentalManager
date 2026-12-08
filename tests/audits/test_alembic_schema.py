@@ -31,6 +31,7 @@ FINANCIAL_LEDGER_REVISION = "f2d4b6c8a014"
 PERSON_BOOKING_PARTY_REVISION = "a3c5e7f9b126"
 HEAD_REVISION = "b4d6f8a0c237"
 ECONOMIC_REVISION = "8ef507a2bc67"
+DOCUMENT_REVISION = "9fa618b3cd78"
 
 
 @pytest.mark.alembic_audit
@@ -830,7 +831,7 @@ def test_alembic_upgrade_head_builds_complete_schema_in_temporary_sqlite(
 
     event.listen(Engine, "connect", observe_alembic_connection)
     try:
-        command.upgrade(config, ECONOMIC_REVISION)
+        command.upgrade(config, DOCUMENT_REVISION)
     finally:
         event.remove(Engine, "connect", observe_alembic_connection)
 
@@ -840,7 +841,7 @@ def test_alembic_upgrade_head_builds_complete_schema_in_temporary_sqlite(
     try:
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            ECONOMIC_REVISION,
+            DOCUMENT_REVISION,
         )
     finally:
         connection.close()
@@ -890,25 +891,26 @@ def test_alembic_upgrade_head_accepts_current_database_copy(
                 SHARED_BATHROOM_REVISION,
                 FINANCIAL_LEDGER_REVISION,
                 ECONOMIC_REVISION,
+                DOCUMENT_REVISION,
                 "7de4f691ab56",
                 "6cd3e580fa45",
         }
     finally:
         connection.close()
 
-    command.upgrade(config, ECONOMIC_REVISION)
+    command.upgrade(config, DOCUMENT_REVISION)
     command.current(config)
 
     assert table_counts(database_path, existing_tables) == counts_before
     assert schema_snapshot(database_path, ("properties",)) == roots_before
-    if source_revision == ECONOMIC_REVISION:
+    if source_revision == DOCUMENT_REVISION:
         assert file_hash(database_path) == copy_hash_before
     assert_schema_matches_models(database_url)
     connection = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            ECONOMIC_REVISION,
+            DOCUMENT_REVISION,
         )
     finally:
         connection.close()

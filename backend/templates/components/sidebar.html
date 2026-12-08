@@ -43,6 +43,7 @@
     </ul>
 
     <ul class="sidebar-menu sidebar-menu-secondary">
+        {% if not request.state.admin_remote|default(false) %}<li class="{% if path.startswith('/documents') %}active{% endif %}"><a href="/documents"{% if path.startswith('/documents') %} aria-current="page"{% endif %}>Documentos</a></li>{% endif %}
         {% if request.app.state.netfincas_enabled|default(false) %}
         <li>{% if not request.state.admin_remote|default(false) %}<a href="/reconciliation/netfincas">Reconciliación NetFincas</a>{% endif %}</li>
         {% endif %}

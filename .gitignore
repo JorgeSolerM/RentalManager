@@ -74,3 +74,6 @@ portafolio.bat
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Private documentary storage
+data/documents-private/

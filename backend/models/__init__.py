@@ -98,3 +98,5 @@ from backend.models.owner_loss_compensation import OwnerLossCompensationAuthoriz
 from backend.models.owner_recovery_adjustment import OwnerRecoveryAdjustment
 
 from backend.models.booking_economic_operation import BookingEconomicOperation
+
+from backend.models.document import DocumentVersion, DocumentDefault, DocumentRecord, DocumentUse

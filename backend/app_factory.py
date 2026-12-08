@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.routers import (
+    documents,
     bookings,
     dashboard,
     gantt,
@@ -70,6 +71,7 @@ def create_app(initialize_database: bool = False) -> FastAPI:
         name="static",
     )
 
+    app.include_router(documents.router)
     app.include_router(dashboard.router)
     app.include_router(gantt.router)
     app.include_router(properties.router)
