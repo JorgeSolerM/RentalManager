@@ -1,0 +1,56 @@
+D3 — Candidato aislado para revisión, sobre D2 8d143c1
+
+Recorrido: ficha de reserva → Preparar contrato → datos revisables → cláusulas
+y variantes → vista previa completa → DOCX de revisión. La edición de biblioteca
+crea una nueva versión y conserva la procedencia; no modifica documentos previos.
+
+27 grupos y 29 variantes históricas importados como borradores. La matriz privada
+es la fuente; se conservan IDs, rangos de párrafos y hashes, sin rutas originales.
+Se eliminan identidades y contactos de origen, se tipan huecos y se reemplaza la
+numeración estructural. Estas transformaciones NO son aprobación jurídica.
+
+Predeterminados: general → inmueble → habitación → hechos conocidos de reserva
+→ selección final. Los perfiles reutilizables no guardan datos personales.
+Procedencia de reserva, pago inicial, mensualidades y fianza son independientes.
+Transferencia y giro de recibos son alternativas excluyentes validadas en servidor.
+
+Emisión contractual real deshabilitada. No se pueden aprobar las versiones D3
+desde la biblioteca ni emitir sus registros por la ruta genérica D2. Cambiar la
+categoría al editar una versión existente no evita el bloqueo. Acceso documental
+exclusivamente local; CSRF, JWT y bloqueo remoto permanecen operativos.
+Sin migración, tablas, triggers ni dependencias nuevas. Reutiliza persistencia,
+almacén privado, motor OOXML, validadores, versionado y descargas de D2.
+
+Decisiones pendientes: versión contractual vigente; revisión de empadronamiento
+sin limitar derechos legales; duración, compromiso mínimo y prórrogas; coherencia
+entre transferencia y giro; afirmaciones de fianza ya entregada; acceso, renuncias,
+penalizaciones, privacidad, firma, fiadores e inventario efectivo. El número de
+folios histórico queda identificado para revisión, no se afirma un total falso.
+No se han confirmado textos de HousingAnywhere, Flatio, Spotahome, pago inicial,
+suministros excluidos/limitados ni traducciones; no se han inventado.
+
+Ensayos: tests/integration/test_room_contracts.py y selección esencial de
+test_admin_remote_security.py; tests/frontend/room_contracts.cjs en Edge real.
+Solo datos sintéticos. No se repite la batería general D2.
+
+Futuro despliegue: requiere autorización. Verificar manifiesto, HEAD vigente y
+rutas efectivas de importación antes de instalar. Integrar semánticamente los
+cambios mínimos de bookings.js y booking_modal.html sobre los trabajos pendientes
+de inquilinos; no sustituirlos por una copia completa del candidato. Respaldar
+archivos; no copiar la base demo ni sus documentos a producción. D3 no necesita
+migración. Mantener emisión real bloqueada hasta revisión jurídica independiente.
+Reversión: restaurar archivos anteriores y retirar acceso al generador; conservar
+tablas y documentos privados D2. No restaurar bases antiguas ni borrar historial.
+
+No se ha desplegado, hecho commit ni push. La validación económica y el piloto
+siguen pendientes. El candidato no modifica el entorno económico de revisión.
+
+Cierre D3 — 08/12/2026
+Despliegue autorizado e instalado. Manifiesto verificado; integración mínima sobre
+cambios pendientes de reservas; app_factory efectivo actualizado. Respaldo SQLite
+consistente y copias anteriores en data/runtime/document-d3-close-20261208.
+Sin migración. Biblioteca importada en estado draft, sin aprobación ni emisión.
+21 pruebas D3 superadas (17 de servicio y 4 HTTP/permisos; estas últimas ejecutadas
+con las dependencias de seguridad del lanzador productivo). Administración HTTP
+200; proceso público conservado. No se repiten baterías generales anteriores.
+D4/D5 se desarrollan por separado y no forman parte de este despliegue.

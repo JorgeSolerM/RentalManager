@@ -131,6 +131,8 @@ const BookingUI = {
             this.resetModalState();
 
             this.bookingId = booking.id;
+            const contractLink = document.getElementById("bookingContractLink");
+            if (contractLink) { contractLink.href = "/room-contracts/booking/" + booking.id; contractLink.classList.remove("d-none"); }
             const terminationLink = document.getElementById('bookingEarlyTerminationButton');
             if (terminationLink) {
                 terminationLink.href = `/bookings/${booking.id}/early-termination`;
@@ -375,6 +377,7 @@ const BookingUI = {
     resetModalState() {
 
         this.bookingId = null;
+        document.getElementById("bookingContractLink")?.classList.add("d-none");
 
         this.importedGuestMode = false;
 

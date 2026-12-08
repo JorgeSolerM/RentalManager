@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', path='css/documents.css') }}">
 <section class="document-workspace">
 <h1>Biblioteca documental</h1>
-<p class="document-notice">D2 · Entorno de documentos sintéticos. Sin validez contractual. Generar documentos no registra operaciones económicas.</p>
+<p class="document-notice">Biblioteca de revisión · Emisión contractual real deshabilitada. Sin validez contractual. Generar documentos no registra operaciones económicas.</p>
 <nav aria-label="Documentos"><a href="/documents">Biblioteca e historial</a> · <a href="/documents/versions/new">Nueva cláusula</a> · <a href="/documents/versions/new?kind=family">Nueva estructura</a> · <a href="/documents/defaults">Predeterminados</a></nav>
 {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
 {% macro csrf() %}<input type="hidden" name="_rm_csrf" value="{{ request.state.admin_csrf }}">{% endmacro %}
@@ -21,8 +21,9 @@
 {% for name,label,default in [('key','Identificador estable',item.key if item else ''),('variant','Variante',item.variant if item else 'standard'),('language','Idioma',item.language if item else 'es'),('title','Título',item.title if item else ''),('category','Categoría',item.category if item else 'general')] %}<label>{{ label }}<input name="{{ name }}" value="{{ values.get(name,default) }}" required maxlength="{{ 180 if name=='title' else 60 }}"></label>{% endfor %}
 <label>Versión fuente de traducción (ID opcional)<input type="number" name="source_id" min="1" value="{{ item.source_id or '' if item else '' }}"></label></div>
 {% if kind == 'clause' %}
-<label>Texto sintético (párrafos separados por una línea vacía)<textarea name="body" rows="6" placeholder="Ejemplo técnico para {{ '{{tenant.name}}' }}"></textarea></label>
-<details {% if item %}open{% endif %}><summary>Bloques estructurados: tablas, firmas y salto de página</summary><p>Si se informa, sustituye al texto anterior. Tipos: paragraph/text, table/rows, signatures/text, page_break. Variables: <code>{{ '{{tenant.name}}' }}</code>; referencias: <code>{{ '{{ref:objeto}}' }}</code>, <code>{{ '{{annex:inventario}}' }}</code>.</p><textarea name="blocks" rows="10">{{ values.get('blocks',data.get('blocks',[])|tojson(indent=2) if item else '') }}</textarea></details>
+{% set prose = data.get('blocks',[])|rejectattr('type','equalto','paragraph')|list|length == 0 %}
+<label>Texto de revisión (párrafos separados por una línea vacía)<textarea name="body" rows="6" placeholder="Ejemplo técnico para {{ '{{tenant.name}}' }}">{{ values.get('body', data.get('blocks',[])|map(attribute='text')|join('\n\n') if prose else '') }}</textarea></label>
+<details {% if item and not prose %}open{% endif %}><summary>Bloques estructurados: tablas, firmas y salto de página</summary><p>Si se informa, sustituye al texto anterior. Tipos: paragraph/text, table/rows, signatures/text, page_break. Variables: <code>{{ '{{tenant.name}}' }}</code>; referencias: <code>{{ '{{ref:objeto}}' }}</code>, <code>{{ '{{annex:inventario}}' }}</code>.</p><textarea name="blocks" rows="10">{{ values.get('blocks',data.get('blocks',[])|tojson(indent=2) if item and not prose else '') }}</textarea></details>
 <div class="document-grid"><label>Dependencias (IDs separados por espacios; opcional ID:variante)<input name="requires" value="{{ data.get('requires',[])|join(' ') }}"></label><label>Incompatibilidades<input name="excludes" value="{{ data.get('excludes',[])|join(' ') }}"></label></div>
 {% else %}
 <h3>Posiciones de cláusulas</h3><p>La obligatoriedad se fija en la estructura aprobada; no puede omitirse al generar. Orden único dentro de la estructura.</p>
@@ -35,7 +36,7 @@
 <h2>{{ item.title }}</h2><p>{{ item.key }} · {{ item.variant }} · {{ item.language }} · versión {{ item.version }} · <strong>{{ item.status|document_state }}</strong> · {{ 'activa' if item.active else 'inactiva' }}</p>
 <p>Creada {{ item.created_at }}{% if item.source_id %} · Traducción de <a href="/documents/versions/{{ item.source_id }}">versión {{ item.source_id }}</a>{% endif %}</p>
 <a href="/documents/versions/new?copy={{ item.id }}">Editar mediante nueva versión</a>
-<form method="post" action="/documents/versions/{{ item.id }}/state">{{ csrf() }}{% if item.status=='draft' %}<button name="action" value="approve">Aprobar versión sintética</button>{% endif %}{% if item.status!='retired' %}<button name="action" value="{{ 'deactivate' if item.active else 'activate' }}">{{ 'Desactivar' if item.active else 'Activar' }}</button><button name="action" value="retire">Retirar</button>{% endif %}</form>
+<form method="post" action="/documents/versions/{{ item.id }}/state">{{ csrf() }}{% if item.status=='draft' and item.category!='d3_review' %}<button name="action" value="approve">Aprobar versión sintética</button>{% endif %}{% if item.status!='retired' %}<button name="action" value="{{ 'deactivate' if item.active else 'activate' }}">{{ 'Desactivar' if item.active else 'Activar' }}</button><button name="action" value="retire">Retirar</button>{% endif %}</form>
 <pre>{{ payload }}</pre>
 {% elif mode == 'defaults' %}
 <h2>Predeterminados documentales</h2><p>General → inmueble → habitación → selección final. Omitir una clave significa heredar; false excluye una cláusula; null deja un dato sin informar. No modifica datos económicos.</p>
@@ -54,6 +55,6 @@
 <article>{% for c in snapshot.resolved %}<h3>{{ c.heading }}</h3>{% for b in c.blocks %}{% if b.type=='table' %}<div class="table-responsive"><table class="table{% if b.rows[0]|length <= 2 %} document-small-table{% endif %}">{% for r in b.rows %}<tr>{% for cell in r %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% elif b.type=='page_break' %}<p class="text-muted">Salto de página</p>{% else %}<p class="document-paragraph">{{ b.text }}</p>{% endif %}{% endfor %}{% endfor %}</article>
 <details><summary>Valores y procedencia fijados</summary><dl>{% for name,value in snapshot['values'].items() %}<dt>{{ name }}</dt><dd>{{ value }} · {{ snapshot.provenance.get('values.'+name,'estructura') }}</dd>{% endfor %}</dl></details>
 <p><a class="btn btn-outline-primary" href="/documents/records/{{ item.id }}/download">Descargar Word sintético</a></p>
-{% if item.status=='preview' %}<form method="post" action="/documents/records/{{ item.id }}/issue">{{ csrf() }}<label><input type="checkbox" name="confirmed" required> Confirmo este ejemplo sin validez contractual.</label><button class="btn btn-primary">Conservar emisión sintética</button></form>{% else %}<p>Emisión conservada sin posibilidad de sobrescribir su contenido.</p>{% endif %}
+{% if item.status=='preview' and not snapshot.get('d3_draft') %}<form method="post" action="/documents/records/{{ item.id }}/issue">{{ csrf() }}<label><input type="checkbox" name="confirmed" required> Confirmo este ejemplo sin validez contractual.</label><button class="btn btn-primary">Conservar emisión sintética</button></form>{% else %}<p>Emisión conservada sin posibilidad de sobrescribir su contenido.</p>{% endif %}
 {% endif %}</section>
 {% endblock %}

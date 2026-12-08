@@ -1,0 +1,8 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Vista previa del borrador{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/room_contract.css">
+<section class="contract-workspace"><h1>Vista previa</h1><p class="alert alert-warning">{{ snapshot.number }} · Pendiente de aprobación · No firmar. Emisión real deshabilitada.</p>
+<p><a class="btn btn-primary" href="/documents/records/{{ item.id }}/download">Descargar DOCX de revisión</a> <a class="btn btn-outline-secondary" href="/room-contracts/booking/{{ item.booking_id }}">Volver al generador</a></p>
+{% for clause in snapshot.resolved %}<article class="contract-preview"><h2>{{ clause.heading }}</h2>{% for block in clause.blocks %}{% if block.type=='table' %}<div class="table-responsive"><table class="table">{% for row in block.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% elif block.text is defined %}<p>{{ block.text }}</p>{% endif %}{% endfor %}</article>{% endfor %}</section>
+{% endblock %}

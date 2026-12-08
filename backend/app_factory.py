@@ -72,6 +72,8 @@ def create_app(initialize_database: bool = False) -> FastAPI:
     )
 
     app.include_router(documents.router)
+    from backend.api.routers import room_contracts
+    app.include_router(room_contracts.router)
     app.include_router(dashboard.router)
     app.include_router(gantt.router)
     app.include_router(properties.router)

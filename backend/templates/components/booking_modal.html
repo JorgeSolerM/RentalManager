@@ -136,7 +136,7 @@
 
             </div>
 
-            <div class="modal-footer">
+            <div class="modal-footer">{% if not request.state.admin_remote %}<a id="bookingContractLink" class="btn btn-outline-primary d-none" href="#">Preparar contrato</a>{% endif %}
 
                 <a class="btn btn-outline-secondary d-none" id="bookingEarlyTerminationButton" href="#">Finalizar anticipadamente</a>
 

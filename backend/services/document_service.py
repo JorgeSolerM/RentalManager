@@ -72,6 +72,12 @@ def save_version(db, *, kind, name, variant, language, title, category, payload,
     require(re.fullmatch(r'[a-z]{2}(?:-[A-Z]{2})?', language), 'Idioma no válido.')
     require(isinstance(title, str) and 1 <= len(title.strip()) <= 180 and '{{' not in title, 'Título no válido.')
     text_tokens(title)
+    previous = db.scalar(select(DocumentVersion).where(DocumentVersion.kind == kind, DocumentVersion.key == name, DocumentVersion.variant == variant, DocumentVersion.language == language).order_by(DocumentVersion.version.desc()))
+    if previous and previous.category == 'd3_review':
+        category = 'd3_review'
+        payload = dict(payload)
+        if kind == 'clause':
+            payload['provenance'] = json.loads(previous.payload).get('provenance', {})
     validate_payload(kind, payload)
     if kind == 'family':
         # Pin the complete master bytes to this family version, including the
@@ -90,6 +96,7 @@ def save_version(db, *, kind, name, variant, language, title, category, payload,
 def transition(db, row, action):
     require(row is not None, 'Versión no encontrada.')
     if action == 'approve':
+        require(row.category != 'd3_review', 'D3 pendiente de aprobación; activación real bloqueada.')
         require(row.status == 'draft', 'Solo se aprueba un borrador.')
         validate_payload(row.kind, json.loads(row.payload))
         row.status = 'approved'
@@ -243,6 +250,7 @@ def download(db, record):
 
 def issue(db, record):
     require(record is not None, 'Documento no encontrado.')
+    require(not json.loads(record.snapshot).get('d3_draft'), 'Emisión D3 deshabilitada.')
     if record.status == 'issued':
         return record
     used = list(db.scalars(select(DocumentVersion).join(DocumentUse, DocumentUse.version_id == DocumentVersion.id).where(DocumentUse.record_id == record.id)))

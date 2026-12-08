@@ -1,0 +1,45 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Contrato de habitación · Borrador{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/room_contract.css">
+<section class="contract-workspace">
+<p class="text-muted">DOCUMENTOS / RESERVA #{{ booking.id }}</p>
+<h1>Preparar contrato de habitación</h1>
+<p class="alert alert-warning">Candidato D3 · Borrador pendiente de aprobación. Emisión real deshabilitada. No firmar.</p>
+<p>{{ defaults['values'].get('room.code', '') }} · {{ defaults['values'].get('booking.start', '') }} — {{ defaults['values'].get('booking.end', '') }} · <a href="/rooms/{{ ctx.room_id }}">Volver a la ficha de reserva</a> · <a href="/documents">Biblioteca de cláusulas</a></p>
+{% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
+<form method="get"><div class="contract-fields">{% for name, ids in choices.items() %}{% if ids|length > 1 %}<label>{{ {'tenant_id':'Inquilino vinculado','landlord_id':'Arrendador vinculado','terms_id':'Condiciones pactadas'}[name] }}<select name="{{ name }}" class="form-select"><option value="">Seleccione</option>{% for id in ids %}<option value="{{ id }}" {{ 'selected' if ctx.get(name)==id }}>Referencia {{ id }}</option>{% endfor %}</select></label>{% endif %}{% endfor %}</div>{% if choices.tenant_id|length > 1 or choices.landlord_id|length > 1 or choices.terms_id|length > 1 %}<button class="btn btn-outline-secondary">Actualizar datos de las partes seleccionadas</button>{% endif %}</form>
+<form method="post" action="/room-contracts/booking/{{ booking.id }}">
+<input type="hidden" name="_rm_csrf" value="{{ request.state.admin_csrf }}">
+<h2>Datos de la reserva</h2><p>Datos completados automáticamente cuando la vinculación es única. Revise las partes y las condiciones pactadas; generar no registra cobros.</p>
+{% for name in ['tenant_id','landlord_id','terms_id'] %}<input type="hidden" name="{{ name }}" value="{{ ctx.get(name) or '' }}">{% endfor %}
+<div class="contract-fields">
+{% for name in ['tenant.name','tenant.document','tenant.address','tenant.email','landlord.name','landlord.document','landlord.email','property.address','room.code','booking.start','booking.end','terms.rent','terms.deposit','signed.date','signed.place'] %}
+<label class="form-label">{{ variables[name][0] }}<input class="form-control" name="value.{{ name }}" type="{{ 'date' if variables[name][1]=='date' else 'text' }}" value="{{ defaults['values'].get(name) or '' }}"></label>
+{% endfor %}
+</div>
+<h2>Procedencia y modalidades de pago</h2>
+<div class="contract-fields">
+<label class="form-label">Procedencia de reserva<select class="form-select" name="value.booking.origin">{% for value, label in [('manual','Directa'),('housinganywhere','HousingAnywhere'),('flatio','Flatio'),('spotahome','Spotahome')] %}<option value="{{ value }}" {{ 'selected' if defaults['values'].get('booking.origin')==value }}>{{ label }}</option>{% endfor %}</select></label>
+{% for name in ['payment.initial','payment.monthly','payment.deposit'] %}
+<label class="form-label">{{ variables[name][0] }}<select class="form-select" name="value.{{ name }}"><option value="">Pendiente de confirmar</option><option value="transfer" {{ 'disabled' if name=='payment.initial' }} {{ 'selected' if defaults['values'].get(name)=='transfer' }}>Transferencia directa{{ ' · texto inicial pendiente' if name=='payment.initial' }}</option>{% if name=='payment.monthly' %}<option value="direct_debit" {{ 'selected' if defaults['values'].get(name)=='direct_debit' }}>Giro de recibos · revisar alternativa</option>{% endif %}{% for p in ['HousingAnywhere','Flatio','Spotahome'] %}<option disabled>{{ p }} · sin texto confirmado</option>{% endfor %}</select></label>
+{% endfor %}
+<label class="form-label">Día de pago<input class="form-control" type="number" min="1" max="31" name="value.payment.day" value="{{ defaults['values'].get('payment.day') or '' }}"></label>
+<label class="form-label">Empadronamiento<select class="form-select" name="value.conditions.registration"><option value="">Pendiente de revisión</option><option value="true" {{ 'selected' if defaults['values'].get('conditions.registration') }}>Incluir texto histórico para revisión</option><option value="false" {{ 'selected' if defaults['values'].get('conditions.registration') is sameas false }}>No incluir cláusula en este borrador</option></select></label>
+</div>
+<p class="text-muted">La procedencia no activa textos ni determina cómo se paga. Las modalidades inicial, mensual y de fianza son independientes.</p>
+<h2>Cláusulas y variantes</h2><p>27 grupos · 29 variantes localizadas. Marque lo que desea revisar. La inclusión no supone aprobación jurídica. La omisión permite comparar borradores; no limita derechos legales ni aprueba una variante jurídica.</p>
+<div class="contract-clauses">
+<label class="form-label">Cláusula de mensualidades<select class="form-select" name="monthly_clause"><option value="">No incluir</option>{% for key in ['c08','c09'] %}<option value="{{ key }}" {{ 'selected' if defaults['selection'].get(key) }}>{{ groups[key][0].title }}</option>{% endfor %}</select></label>
+{% for key, variants in groups.items() %}{% if key not in ['c08','c09'] %}<article class="contract-clause">
+<label><input type="checkbox" name="include.{{ key }}" {{ 'checked' if defaults['selection'].get(key) }}> <strong>{{ variants[0].title }}</strong></label>
+<div class="contract-choice"><select class="form-select" aria-label="Variante {{ variants[0].title }}" name="variant.{{ key }}">{% for v in variants %}<option value="{{ v.variant }}" {{ 'selected' if defaults['selection'].get(key)==v.variant }}>Texto {{ loop.index }} · versión {{ v.version }} · borrador</option>{% endfor %}</select><a href="/documents/versions/new?copy={{ variants[0].id }}">Editar en biblioteca</a></div>
+<details><summary>Texto y procedencia para revisión</summary>{% for v in variants %}{% set p=v.payload|from_json %}<p>{{ p.get('provenance',{}).get('classification','Borrador') }}</p>{% for b in p.blocks %}{% if b.text is defined %}<p>{{ b.text }}</p>{% endif %}{% endfor %}<small>Fuentes: {% for src in p.get('provenance',{}).get('sources',[]) %}{{ src.document }} {% endfor %}</small>{% endfor %}</details></article>{% endif %}{% endfor %}
+</div>
+<p class="alert alert-info">Renta por transferencia y giro de recibos son excluyentes. Los originales conservan referencias, importes y anexos históricos: deben revisarse antes de cualquier aprobación.</p>
+<h2>Predeterminados</h2><p>Se aplican general → inmueble → habitación → datos de reserva → selección final. Se guardan únicamente condiciones y selección de cláusulas, nunca datos de personas.</p>
+<div class="contract-actions"><select class="form-select" name="scope" aria-label="Nivel de predeterminados"><option value="general">General</option><option value="property">Este inmueble</option><option value="room">Esta habitación</option></select><button class="btn btn-outline-secondary" type="submit" formaction="/room-contracts/booking/{{ booking.id }}/defaults">Guardar predeterminados</button></div>
+<p class="mt-4"><label><input type="checkbox" name="reviewed"> He revisado los datos y entiendo que el resultado es un borrador sin aprobación jurídica.</label></p>
+<button type="submit" class="btn btn-primary">Vista previa y DOCX</button>
+</form></section>
+{% endblock %}

@@ -19,6 +19,7 @@ VARIABLES = {
     'room.code': ('Habitación', 'text', 60),
     'landlord.name': ('Arrendador revisado', 'text', 180),
     'landlord.document': ('Identificación arrendador', 'text', 60),
+    'landlord.email': ('Contacto de privacidad revisado', 'text', 254),
     'signed.date': ('Fecha de firma', 'date', None), 'signed.place': ('Lugar de firma', 'text', 120),
     'terms.rent': ('Renta pactada', 'money', None), 'terms.deposit': ('Fianza pactada', 'money', None),
     'terms.currency': ('Moneda', 'choice', ('EUR',)),
@@ -33,7 +34,7 @@ VARIABLES = {
     'conditions.bathroom': ('Baño', 'choice', ('private', 'shared')),
     'conditions.pets': ('Condición sobre mascotas', 'boolean', None),
     'conditions.smoking': ('Condición sobre fumar', 'boolean', None),
-    'conditions.registration': ('Consta autorización documental de empadronamiento', 'boolean', None),
+    'conditions.registration': ('Incluir texto de empadronamiento en el borrador', 'boolean', None),
     'conditions.notes': ('Condiciones particulares revisadas', 'text', 2000),
 }
 
@@ -134,7 +135,9 @@ def validate_payload(kind, payload):
         required = payload.get('required_variables', [])
         require(isinstance(required, list) and all(n in VARIABLES for n in required), 'Variable obligatoria desconocida.')
     else:
-        require(kind == 'clause' and not set(payload) - {'blocks', 'requires', 'excludes'}, 'Campo de cláusula no reconocido.')
+        require(kind == 'clause' and not set(payload) - {'blocks', 'requires', 'excludes', 'provenance'}, 'Campo de cláusula no reconocido.')
+        provenance = payload.get('provenance', {})
+        require(isinstance(provenance, dict) and len(canonical(provenance)) <= 20000, 'Procedencia no válida.')
         blocks = payload.get('blocks', [])
         require(isinstance(blocks, list) and 1 <= len(blocks) <= 40, 'Bloques requeridos (máximo 40).')
         meaningful = False
