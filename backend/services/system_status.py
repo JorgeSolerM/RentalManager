@@ -29,13 +29,15 @@ def snapshot(db,allow_probe=False,probe=None,force=False):
  if not path.exists():return {'configured':False,'problems':[],'error':None}
  try:profile=backup.load(path)
  except (OSError,ValueError,KeyError):return {'configured':False,'problems':[],'error':'Configuración de respaldo no válida; requiere revisión local.'}
- state=Path(profile['state_dir']);rows=backup.catalog(profile);last=read_json(state/'last-success.json');run=read_json(state/'run-state.json',{});verification=read_json(state/'last-verification.json',{});health=checks(profile,allow_probe,probe,force);disk=Path(profile['destination'])
+ state=Path(profile['state_dir']);rows=backup.catalog(profile);last=rows[0] if rows else None;run=read_json(state/'run-state.json',{});verification=read_json(state/'last-verification.json',{});health=checks(profile,allow_probe,probe,force);disk=Path(profile['destination'])
  while not disk.exists():disk=disk.parent
  free=shutil.disk_usage(disk).free;local=datetime.now(ZoneInfo('Europe/Madrid'));hour,minute=map(int,profile['daily_time'].split(':'));planned=local.replace(hour=hour,minute=minute,second=0,microsecond=0)
  if planned<=local:planned+=timedelta(days=1)
  problems=[]
  def add(code,title,detail,priority=0):problems.append(dict(code=code,title=title,detail=detail,priority=priority))
  if run.get('running') and run.get('started_at') and (datetime.now(timezone.utc)-datetime.fromisoformat(run['started_at'])).total_seconds()>7200:add('backup_stalled','Copia sin finalización registrada','La última ejecución lleva más de dos horas sin resultado; revisar antes de reintentar.')
+ if not Path(profile['destination']).is_dir():add('local_missing','Destino local no disponible','La carpeta local no existe o no está conectada; las copias anteriores no se eliminan.')
+ if profile.get('secondary_enabled') and not Path(profile['secondary_destination']).is_dir():add('secondary_missing','Destino secundario no disponible','Se conservará la copia local; conecte o revise la carpeta secundaria.')
  if profile.get('secondary_enabled') and read_json(state/'secondary-state.json',{}).get('ok') is False:add('secondary_failed','Destino secundario fallido','La copia local se conserva. Revise disponibilidad, permisos y espacio del destino secundario.')
  if run.get('ok') is False:add('backup_failed','Copia de seguridad fallida','La última ejecución falló. La copia anterior se conserva.')
  if verification.get('ok') is False:add('backup_verify','Verificación de copia fallida','Revisar el paquete y la clave; no se ha restaurado ni eliminado contenido.')
@@ -47,7 +49,7 @@ def snapshot(db,allow_probe=False,probe=None,force=False):
  if failed(['public_live','public_ready','public_local','public_https']):add('public_health','Web pública requiere atención','La última consulta operativa no confirmó todas sus comprobaciones.')
  soffice=Path(os.environ.get('RM_DOCUMENT_SOFFICE','C:/Program Files/LibreOffice/program/soffice.com'))
  if not soffice.is_file():add('pdf_dependency','Conversor PDF no disponible','No se localiza el ejecutable configurado de LibreOffice.',1)
- return dict(configured=True,secondary_last=read_json(state/'secondary-last-success.json'),dropbox_suggestion=__import__('backend.services.backup_destinations',fromlist=['suggestion']).suggestion() if allow_probe else None,profile=profile,rows=rows,last=last,run=run,verification=verification,checks=result,checked_at=health.get('utc') if health else None,free=free,total_size=sum(r['size'] for r in rows),planned=planned.isoformat(),schedule_enabled=False,problems=problems,dependencies={'SQLite':sqlite3.sqlite_version,'Cifrado':'AES-256-GCM disponible','LibreOffice':'Disponible' if soffice.is_file() else 'No localizado'},error=None,recent=recent_errors(profile))
+ return dict(configured=True,secondary_last=secondary_success(profile,state),dropbox_suggestion=__import__('backend.services.backup_destinations',fromlist=['suggestion']).suggestion() if allow_probe else None,profile=profile,rows=rows,last=last,run=run,verification=verification,checks=result,checked_at=health.get('utc') if health else None,free=free,total_size=sum(r['size'] for r in rows),planned=planned.isoformat(),schedule_enabled=False,problems=problems,dependencies={'SQLite':sqlite3.sqlite_version,'Cifrado':'AES-256-GCM disponible','LibreOffice':'Disponible' if soffice.is_file() else 'No localizado'},error=None,recent=recent_errors(profile))
 
 def alerts(db):return snapshot(db)['problems']
 
@@ -69,3 +71,8 @@ def recent_errors(profile):
      fields=safe_fields(r);result.append({'service':service,'event':r['event'],'utc':str(r.get('utc',''))[:40],**{k:v for k,v in fields.items() if k in ('status','failure','exception_type')}})
   except OSError:continue
  return sorted(result,key=lambda r:r['utc'],reverse=True)[:10]
+
+
+def secondary_success(profile,state):
+ value=read_json(state/'secondary-last-success.json')
+ return value if value and value.get('destination')==profile.get('secondary_destination') else None

@@ -84,3 +84,12 @@ def test_recovery_key_cannot_be_saved_with_backups(profile):
     (Path(profile['source_root'])/'db.sqlite').write_bytes(b'')
     with pytest.raises(ValueError,match='recovery_must_be_separate'):
         b.initialize(profile,'Synthetic phrase for tests only',Path(profile['destination'])/'recovery.rmkey')
+
+
+def test_last_secondary_success_is_specific_to_destination(profile):
+    from backend.services.system_status import secondary_success
+    state=Path(profile['state_dir'])
+    b.atomic(state/'secondary-last-success.json',{'ok':True,'destination':profile['secondary_destination'],'at':'2026-12-08'})
+    assert secondary_success(profile,state)['ok']
+    profile['secondary_destination'] += '-new'
+    assert secondary_success(profile,state) is None
