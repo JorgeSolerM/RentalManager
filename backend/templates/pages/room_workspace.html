@@ -82,6 +82,7 @@
     <div class="tab-pane fade{% if request.query_params.get('tab') != 'configuracion' %} show active{% endif %}" id="reservas" role="tabpanel">
 
         {% if current_booking %}
+<p><a class="btn btn-outline-primary" href="/communications{{ '' if request.state.admin_remote else '/compose' }}?booking_id={{ current_booking.id }}">Comunicaciones de la reserva</a></p>
 
         <h5>
 

@@ -1,0 +1,7 @@
+COMUNICACIONES — PUBLICACIÓN 08/12/2026
+Candidato communications-20261208 instalado con autorización expresa.
+Migración aplicada exclusivamente: c8f670a41223 desde b7e56f931012.
+Datos preexistentes conservados; integridad y claves foráneas correctas.
+Respaldo/reversión: data/runtime/communications-deploy-20261208 (before.sqlite, backup/, control.py rollback). Restaurar componentes con administración detenida; conservar las tablas e historial.
+Verificadas rutas productivas, permisos efectivos remotos, no-store y exclusión pública. No repetidas las diez pruebas anteriores.
+Sin envíos reales ni automáticos; transporte deshabilitado. Sin cambios económicos, PWA, Cloudflare, iCal, web pública o VERI*FACTU. Cambios pendientes y output/ conservados.

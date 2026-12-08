@@ -3,6 +3,7 @@
 {% block title %}Habitaciones{% endblock %}
 
 {% block content %}
+<p><a class="btn btn-outline-primary" href="/communications{{ '' if request.state.admin_remote else '/compose' }}?property_id={{ property.id }}">Comunicaciones del inmueble</a></p>
 
 <div class="page-header">
 

@@ -103,3 +103,5 @@ from backend.models.document_archive import DocumentAttachment
 from backend.models.document import DocumentVersion, DocumentDefault, DocumentRecord, DocumentUse
 
 from backend.models.maintenance import MaintenanceIssue, MaintenanceEvent, MaintenanceAttachment, MaintenanceProviderProfile
+
+from backend.models.communication import CommunicationTemplate,PreparedCommunication,CommunicationReceipt

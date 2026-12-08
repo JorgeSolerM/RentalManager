@@ -4,6 +4,8 @@ import re
 # These handlers only consult existing records/documents. Preview, generation,
 # synchronization and editing endpoints are deliberately NOT capabilities.
 READ_PATHS = (
+    r'/communications', r'/communications/templates', r'/communications/templates/\d+',
+    r'/communications/messages/[a-f0-9-]{36}', r'/communications/batches/[a-f0-9-]{36}',
     r'/maintenance', r'/maintenance/issues/\d+', r'/maintenance/providers',
     r'/maintenance/providers/\d+', r'/maintenance/files/[a-f0-9-]{36}',
     r'/alerts', r'/alerts/count',

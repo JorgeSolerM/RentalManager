@@ -1,0 +1,44 @@
+COMUNICACIONES — CANDIDATO AISLADO (08/12/2026)
+Base: 4a4c31f45e6cfee7abbacd1a858903f7cb418e9c (mantenimiento publicado).
+No desplegado. Sin mensajes reales enviados ni envíos automáticos habilitados.
+
+FUNCIONALIDAD
+16 plantillas iniciales: bienvenida, llegada, pago, salida, fianza, convivencia, avisos generales y mantenimiento, en español e inglés.
+Nuevas plantillas y versiones desde la interfaz, sin modificar código. Las versiones anteriores se conservan; una versión nueva puede desactivar la plantilla para futuras preparaciones.
+Reutiliza TOKEN, validación declarativa y serialización del módulo documental, y document_service.source_values para datos de reservas. Las tablas de mensajes son propias porque las documentales admiten cláusulas/familias jurídicas y emisión Word, no comunicaciones de texto. No se modifica la biblioteca jurídica ni se duplica un motor DOCX.
+Variables de destinatario, reserva, inmueble, habitación, fechas, incidencia y saldos. Los importes se consultan mediante FinancialService.charge_balance y BookingEconomicService.deposits; fuentes y fecha quedan visibles. No se usa un precio heredado como deuda ni se inventan vencimientos.
+Preparación individual o colectiva (máximo 50 personas, una reserva elegida por persona). Cada destinatario recibe una preparación independiente; nunca hay un correo colectivo ni lista de teléfonos en la salida.
+Edición individual antes de usar el mensaje: guardar crea una versión nueva. Los datos ausentes se señalan como FALTA y bloquean canales hasta corregirlos; cambios sin guardar también bloquean los botones.
+Copiar texto; abrir WhatsApp con teléfono y texto; abrir cliente de correo con destinatario, asunto y cuerpo. Sin automatizar envío ni contactar con proveedores externos desde el servidor.
+Accesos desde inquilino, reserva (ficha y modal existente), inmueble, alerta e incidencia, además de sección general.
+Historial automático de preparaciones y versiones. Copiar/abrir no cambia a enviado. No hay acción manual de marcar enviado. Tabla de justificantes reservada para una futura integración con confirmación fiable; actualmente no existe escritor ni endpoint de confirmación.
+Interfaz DeliveryTransport e implementación DisabledTransport para futura programación; sin scheduler, cola activa, procesos permanentes ni dependencia externa nueva.
+
+PRIVACIDAD Y LÍMITES
+Almacenamiento en SQLite privado. Lectura remota limitada a historial, mensajes y biblioteca. Preparación, edición, copia y enlaces de salida solo en administración local; mutaciones remotas y CSRF inválido rechazados.
+Sin rutas en la aplicación pública ni caché privada. Sin datos reales en el candidato, demo o Git.
+WhatsApp requiere teléfono con + y prefijo internacional explícito; no se presupone país. Correo requiere una única dirección válida. Enlaces de más de 7.000 caracteres no se ofrecen; se conserva la opción de copia.
+La apertura efectiva depende de los clientes del equipo. Las pruebas comprobaron URL y codificación sin abrir conversaciones ni enviar correos. No hay confirmación fiable de envío desde estos enlaces; todos los registros actuales permanecen preparados.
+Los datos de un mensaje quedan congelados en su preparación. Para saldos o contactos actuales se debe preparar otro; no se sobrescribe el histórico.
+Instrucciones de llegada y normas se completan con texto real revisado; no se han inventado reglas ni textos jurídicos.
+
+MIGRACIÓN PROPUESTA
+c8f670a41223 desde b7e56f931012. Añade communication_templates, prepared_communications y communication_receipts, índices y protección inmutable. Inserta 16 plantillas iniciales sin datos personales.
+No se ha aplicado en producción. No altera tablas económicas ni documentales.
+Para futura publicación: verificar revisión y hashes, respaldo SQLite, instalar exclusivamente manifiesto y migración. Integrar las adiciones de app_factory y admin_read_policy en sus rutas efectivas conservando capacidades preexistentes; no sustituir la política remota a ciegas.
+Reversión: restaurar componentes anteriores, conservando las tablas e historial. downgrade destructivo deshabilitado.
+
+PRUEBAS ESPECÍFICAS
+10 casos automatizados superados, tests/integration/test_communications.py (evidencia ../tests-initial.xml).
+Catálogo/versionado/custom; aislamiento individual de destinatarios colectivos; ausencia de escrituras económicas; fuente de saldos y alerta ya resuelta; datos ausentes y revisión; ámbitos ajenos/duplicados/contactos; inmutabilidad e integridad; rutas/preparación sin envío; XSS/codificación; remoto firmado de solo lectura y CSRF; migración aditiva y transporte deshabilitado.
+Recorrido navegador: preparar grupo, copiar, editar/versionar, crear y editar plantilla EN, verificar fuentes, bloqueo de datos ausentes, accesos de todos los contextos y 16 combinaciones de páginas/anchos (360, 390, 768 y 1366 px). Sin desbordamiento ni persistencia privada en almacenamiento del navegador. Se corrigieron dos selectores de prueba; no se repitió la parte ya superada al continuar el recorrido.
+No se repitieron las 19 pruebas de mantenimiento ni auditorías anteriores.
+
+DEMOSTRACIÓN SINTÉTICA
+http://127.0.0.1:8800/communications — solo equipo servidor.
+Base independiente: data/runtime/communications-20261208/demo.db.
+Ejemplos: aviso colectivo individualizado, recordatorio con saldo ficticio de 450 EUR, llegada en inglés con instrucciones ausentes y plantilla creada/versionada desde navegador.
+Desde la biblioteca se pueden añadir versiones; desde Preparar se elige inmueble, destinatario y plantilla. Revisar cada mensaje y su procedencia. No se solicita validar manualmente ahora ni enviar mensajes.
+
+RESTRICCIONES CONSERVADAS
+Sin cambios en circuito económico o su entorno sintético, Cloudflare, PWA, iCal, web pública o VERI*FACTU. Sin emisión documental real ni piloto económico. output/, originales y cambios pendientes conservados.
