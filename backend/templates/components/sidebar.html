@@ -43,6 +43,7 @@
     </ul>
 
     <ul class="sidebar-menu sidebar-menu-secondary">
+<li class="{{ 'active' if path.startswith('/alerts') }}"><a href="/alerts">Alertas <span class="badge text-bg-secondary" data-alert-count>—</span></a></li>
         {% if not request.state.admin_remote|default(false) %}<li class="{% if (path.startswith('/documents') or path.startswith('/document-archive')) %}active{% endif %}"><a href="/document-archive"{% if (path.startswith('/documents') or path.startswith('/document-archive')) %} aria-current="page"{% endif %}>Documentos</a></li>{% endif %}
         {% if request.app.state.netfincas_enabled|default(false) %}
         <li>{% if not request.state.admin_remote|default(false) %}<a href="/reconciliation/netfincas">Reconciliación NetFincas</a>{% endif %}</li>

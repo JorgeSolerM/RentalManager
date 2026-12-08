@@ -1,0 +1,12 @@
+Publicación del centro de alertas — 08/12/2026
+Candidato alerts-20261208 instalado con autorización, sin ampliar funciones.
+Sin migración ni escrituras en datos económicos. Respaldo SQLite y componentes
+anteriores en data/runtime/alerts-deploy-20261208. Reversión: control.py rollback
+con servidor administrativo detenido; conserva datos y preferencias.
+
+Manifiesto y rutas efectivas verificados. En el overlay de permisos remotos se
+han añadido exclusivamente GET /alerts y /alerts/count, conservando el resto.
+Configuración solo local, con CSRF. Funcionamiento HTTP productivo, cabeceras
+privadas, ausencia pública e integridad SQLite comprobados. No se repiten las
+24 pruebas específicas ya superadas. Se conservan originales y cambios pendientes.
+Mantenimiento se desarrolla por separado y no forma parte de este despliegue.

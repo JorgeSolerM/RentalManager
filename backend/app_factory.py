@@ -71,6 +71,8 @@ def create_app(initialize_database: bool = False) -> FastAPI:
         name="static",
     )
 
+    from backend.api.routers import alerts
+    app.include_router(alerts.router)
     app.include_router(documents.router)
     from backend.api.routers import room_contracts
     app.include_router(room_contracts.router)

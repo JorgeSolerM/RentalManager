@@ -1,0 +1,6 @@
+{% extends 'layouts/base.html' %}
+{% block title %}Configurar alertas · RentalManager{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static',path='css/alerts.css') }}"><h1>Configurar avisos</h1><p><a href="/alerts">Volver a Alertas</a></p><p>Solo preferencias de avisos. Estos días no crean vencimientos, obligaciones ni tareas.</p>{% if request.query_params.get('saved') %}<p class="alert alert-success">Preferencias guardadas. Se aplican al siguiente cálculo.</p>{% endif %}
+<form method="post"><input type="hidden" name="_rm_csrf" value="{{ request.state.admin_csrf }}">{% for key,value in types.items() %}<section class="card card-body mb-2"><div class="d-flex flex-wrap gap-3 justify-content-between"><label><input type="checkbox" name="{{ key }}.enabled" {{ 'checked' if config[key].enabled }}> <strong>{{ value[0] }}</strong></label><label>Días separados por comas<input class="form-control" name="{{ key }}.days" value="{{ config[key].days|join(', ') }}" required maxlength="100"></label></div><p class="small text-muted mb-0">{{ value[2] }}. Valores de 0 a 365, sin repetir.</p></section>{% endfor %}<button class="btn btn-primary">Guardar preferencias</button></form>
+{% endblock %}
