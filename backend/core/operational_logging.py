@@ -26,7 +26,7 @@ ACCESS_CODES = {'invalid_host','ical_route_denied','remote_disabled','untrusted_
                 'invalid_proxy','access_denied','read_only_denied','local_spoof_denied',
                 'csrf_denied','request_too_large','remote_read','local_access','remote_unavailable'}
 EVENTS = {'admin_access', 'service_started', 'service_stopped', 'request_started', 'request_finished',
-          'request_failed', 'runtime_error', 'dependency_check', 'ical_result'}
+          'request_failed', 'runtime_error', 'dependency_check', 'dependency_probe', 'dependency_wait', 'ical_result'}
 COUNTS = {'calendar_id', 'received', 'created', 'updated', 'unchanged', 'cancelled',
           'disappeared', 'ignored_echoes', 'early_termination_conflicts'}
 PREFIXES = {'properties', 'persons', 'owners', 'rooms', 'bookings', 'gantt', 'settings',
@@ -51,15 +51,27 @@ def safe_fields(values):
     for key, value in values.items():
         if key in COUNTS | {'status'} and type(value) is int and 0 <= value <= 10**12:
             result[key] = value
-        elif key == 'duration_ms' and isinstance(value, (int, float)) and 0 <= value < 10**12:
+        elif key in {'duration_ms','phase_ms','dependency_ms','connect_ms','configure_ms','query_ms','close_ms','dispatch_ms','wait_ms','deadline_ms','dependency_timeout_ms','database_ms','map_cache_ms','result_age_ms'} and isinstance(value, (int, float)) and 0 <= value < 10**12:
             result[key] = round(value, 2)
-        elif key == 'request_id' and isinstance(value, str) and re.fullmatch(r'[a-f0-9]{32}', value):
+        elif key in {'request_id','probe_id'} and isinstance(value, str) and re.fullmatch(r'[a-f0-9]{32}', value):
             result[key] = value
+        elif key == 'sqlite_code' and type(value) is int and 0 <= value <= 65535:
+            result[key] = value
+        elif key in {'dependency','phase','failure','exception_type'}:
+            allowed = {
+                'dependency': {'probe','database','map_cache'},
+                'phase': {'dispatch','probe','connect','configure','query','close','cached','completed','expired'},
+                'failure': {'none','probe_false','sqlite_busy','sqlite_locked','sqlite_interrupt','exception','await_timeout','result_expired'},
+                'exception_type': {'OperationalError','DatabaseError','InterfaceError','ProgrammingError',
+                                   'IntegrityError','DataError','NotSupportedError','TimeoutError',
+                                   'PermissionError','FileNotFoundError','OSError','ValueError','RuntimeError'}
+            }
+            result[key] = value if isinstance(value, str) and value in allowed[key] else 'other'
         elif key == 'method':
             result[key] = value if value in {'GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'} else 'OTHER'
         elif key == 'route' and isinstance(value, str) and re.fullmatch(r'/[A-Za-z0-9_/{\}:.-]*', value):
             result[key] = value[:180]
-        elif key in {'success', 'ready'} and type(value) is bool:
+        elif key in {'success', 'ready', 'progress_expired'} and type(value) is bool:
             result[key] = value
         elif key == 'result_code':
             result[key] = value if value in ICAL_CODES | ACCESS_CODES else 'unknown'

@@ -4,6 +4,71 @@ Estado 19/11/2026: implementado, validado y **activado en producción**.
 No requiere migraciones. No activa geocodificación ni modifica conciliación iCal.
 VERI*FACTU permanece fuera de este bloque.
 
+## Vigencia de readiness e instrumentación — 08/12/2026
+
+La administración incorpora diagnóstico de sus lecturas SQLite sin cambiar las
+consultas, los 350 ms por dependencia, el segundo de espera asíncrona ni la
+única comprobación en curso. No se añaden reintentos, dependencias ni migraciones.
+La vigencia de un resultado es un segundo desde que termina el trabajo en el hilo,
+no desde que una petición posterior consume su resultado. Se conserva la tarea
+terminada como único resultado; una petición descarta el resultado caducado antes
+de iniciar su comprobación normal. Las peticiones que ya esperaban una tarea antigua
+no publican resultados en el estado compartido y no pueden sobrescribir otra nueva.
+Un esperador retrasado que recibe un resultado ya caducado falla de forma cerrada,
+sin repetir la consulta dentro de esa petición. Un fallo real sigue devolviendo 503.
+
+La instrumentación reutiliza EventSink y su cola/rotación. `dependency_probe`
+identifica la comprobación mediante `probe_id`; `dependency_wait` la enlaza con el
+`request_id` generado por el servidor. Se registran dependencia (BD principal o
+caché), fase, duraciones, plazos, tipo de excepción permitido, código SQLite y
+expiración del progress handler. `result_age_ms` y las fases `cached`/`expired`
+distinguen reutilización vigente y descarte. Un evento `expired` describe un
+resultado anterior, no necesariamente el HTTP final: correlacionar siempre con
+`dependency_check` de la misma petición. La respuesta HTTP conserva solo su estado
+genérico, Cache-Control no-store y un identificador de correlación no suministrado
+por el cliente. No se guardan SQL, rutas de bases, mensajes de excepciones, datos
+personales, cookies, credenciales ni tokens.
+
+El diagnóstico previo reprodujo una lectura interrumpida por el plazo, con
+SQLITE_INTERRUPT (9), seguida aproximadamente un minuto después por un segundo
+503 que reutilizaba el mismo fallo sin consultar SQLite. Se reprodujo el defecto
+también en el código original. El retraso inicial de la consulta no tiene una
+causa externa demostrada: no atribuirlo a CPU, disco, bloqueo o Cloudflare solo
+por proximidad temporal. La corrección de vigencia no elimina ni oculta nuevas
+interrupciones reales. Distinguir resultados caducados descartados, comprobaciones
+nuevas fallidas y recuperación posterior; mantener la evidencia privada.
+
+Pruebas reproducibles sobre bases sintéticas: 116 superadas, incluidas nueve
+regresiones de vigencia. Cubren SQLITE_INTERRUPT real → timeout → caducidad →
+recuperación HTTP 200; éxito/fallo caducados, límite de un segundo, 32 clientes
+concurrentes, esperadores antiguos, tarea aún en curso, CANTOPEN persistente,
+privacidad, bloqueo de cabeceras proxy, CSRF y JWT. Se conserva el aviso previo de
+obsolescencia de Starlette/httpx; no se modifican expectativas para ocultarlo.
+
+El despliegue modifica solo los dos módulos activos administrativos; verificar
+el importador del lanzador, el directorio de trabajo y sus hashes, no únicamente
+los espejos del repositorio. La publicación conserva los espejos del código para
+reconstrucción. No se despliega la copia pública, no se modifica iCal y no se
+reinician esos procesos. D2 sigue separado y no queda autorizado por este cambio.
+
+Seguimiento posterior completado: 2026-12-08T14:47:07.768661+00:00 a 2026-12-08T15:18:06.856113+00:00 UTC,
+32 sondeos separados por un minuto (aproximadamente 31 minutos), todos con salud y
+Dashboard HTTP 200; fincas HTTP 200 en sus 16 sondeos. No se observaron nuevas
+interrupciones SQLite ni resultados caducados servidos. Los registros acreditan
+33 descartes de resultados caducados y una reutilización vigente comprobada con
+una petición adicional inmediata. La recuperación de un fallo SQLITE_INTERRUPT
+se verificó en aislamiento; no se afirma haber observado esa recuperación en
+producción durante una ventana sin fallos. PID administrativo 11560; público y
+túnel conservados. Integridad SQLite correcta y revisión 8ef507a2bc67 sin cambios.
+La latencia que provocó el episodio anterior sigue sin causa externa demostrada.
+
+El respaldo y manifiesto privados del despliegue están en
+`data/runtime/ready-freshness-20261208/`. La reversión restaura únicamente los
+archivos administrativos anteriores y reinicia esa tarea, conservando la
+instrumentación previa. No restaura bases ni datos. Revisar cualquier divergencia
+posterior antes de revertir. Nunca reutilizar una autorización de D2 para saltar
+la comprobación de importaciones o el registro efectivo de `/documents`.
+
 ### Activación completada — 19/11/2026, 01:03 CET
 
 Administración: PID 18068. Web pública: PID 20036. HTTP local y HTTPS 200;
@@ -106,7 +171,7 @@ Disponibles únicamente con la activación anterior:
 - `/_ops/ready`: lecturas SQLite de BD y caché geográfica cuando corresponde,
   siempre `mode=ro`, sin crear archivos. Espera de bloqueo SQLite 350 ms por archivo,
   presupuesto HTTP de un segundo y una única comprobación en vuelo por proceso.
-  Resultado reutilizado un segundo. No consulta Nominatim ni servicios externos.
+  Resultado reutilizado un segundo desde su finalización. No consulta Nominatim ni servicios externos.
 - `/_ops/logging`: activación, cola, eventos descartados y errores de escritura.
   Los errores son acumulados desde el arranque, incluso después de recuperarse.
 

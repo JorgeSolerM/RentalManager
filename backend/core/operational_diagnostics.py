@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import time
+import threading
 from urllib.parse import urlsplit
 import uuid
 
@@ -27,16 +28,74 @@ def local_request(scope):
         return False
 
 
-def read_dependencies(database_path, cache_path=None, timeout=.35):
-    """Actual bounded SQLite reads; mode=ro cannot create a missing database."""
-    for path, sql in ((database_path, 'SELECT name FROM sqlite_master LIMIT 1'),
-                      (cache_path, 'SELECT status FROM locations LIMIT 1')):
+class ProbeTrace:
+    """One bounded, private snapshot shared by the worker and its async waiters."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.started = self.phase_started = time.monotonic()
+        self.data = {'probe_id': uuid.uuid4().hex, 'dependency': 'probe',
+                     'phase': 'dispatch', 'dependency_timeout_ms': 350}
+
+    def deadline_expired(self):
+        with self.lock:
+            self.data['progress_expired'] = True
+        return 1
+
+    def phase(self, dependency, phase):
+        with self.lock:
+            now = time.monotonic()
+            old = self.data['phase']
+            if old in {'connect', 'configure', 'query', 'close'}:
+                self.data[old+'_ms'] = (now-self.phase_started)*1000
+            if dependency != self.data['dependency']:
+                if self.data['dependency'] in {'database', 'map_cache'}:
+                    self.data[self.data['dependency']+'_ms'] = (now-self.data['dependency_started'])*1000
+                for key in ('connect_ms', 'configure_ms', 'query_ms', 'close_ms'):
+                    self.data.pop(key, None)
+                self.data['dependency_started'] = now
+            if old == 'dispatch':
+                self.data['dispatch_ms'] = (now-self.started)*1000
+            self.data.update(dependency=dependency, phase=phase)
+            self.phase_started = now
+
+    def snapshot(self):
+        with self.lock:
+            now = time.monotonic()
+            result = dict(self.data)
+            dependency_started = result.pop('dependency_started', now)
+            result.update(duration_ms=(now-self.started)*1000,
+                          phase_ms=(now-self.phase_started)*1000,
+                          dependency_ms=(now-dependency_started)*1000)
+            return result
+
+
+def probe_error(error):
+    code = getattr(error, 'sqlite_errorcode', None)
+    primary = code & 255 if type(code) is int else None
+    failure = ('sqlite_busy' if primary == sqlite3.SQLITE_BUSY else
+               'sqlite_locked' if primary == sqlite3.SQLITE_LOCKED else
+               'sqlite_interrupt' if primary == sqlite3.SQLITE_INTERRUPT else 'exception')
+    result = {'failure': failure, 'exception_type': type(error).__name__}
+    if type(code) is int: result['sqlite_code'] = code
+    return result
+
+
+def read_dependencies(database_path, cache_path=None, timeout=.35, trace=None):
+    """Same bounded read-only queries; diagnostics never include paths or SQL."""
+    if trace:
+        with trace.lock: trace.data['dependency_timeout_ms'] = timeout*1000
+    for name, path, sql in (('database', database_path, 'SELECT name FROM sqlite_master LIMIT 1'),
+                            ('map_cache', cache_path, 'SELECT status FROM locations LIMIT 1')):
         if path is None: continue
         deadline = time.monotonic()+timeout
+        if trace: trace.phase(name, 'connect')
         with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True, timeout=timeout)) as db:
+            if trace: trace.phase(name, 'configure')
             db.execute('PRAGMA query_only=ON')
-            db.set_progress_handler(lambda: int(time.monotonic()>deadline), 100)
+            db.set_progress_handler(lambda: (trace.deadline_expired() if trace else 1) if time.monotonic()>deadline else 0, 100)
+            if trace: trace.phase(name, 'query')
             db.execute(sql).fetchone()
+            if trace: trace.phase(name, 'close')
     return True
 
 
@@ -44,28 +103,74 @@ class OperationalMiddleware:
     def __init__(self, app, *, sink, database_path, cache_path=None, probe=None, readiness_timeout=1):
         self.app, self.sink = app, sink
         self.database_path, self.cache_path = database_path, cache_path
-        self.probe = probe or (lambda: read_dependencies(self.database_path, self.cache_path))
+        self.probe = probe
+        self.pending_trace = None
         self.readiness_timeout = readiness_timeout
         self.pending = None
-        self.last_check = 0
-        self.last_ready = False
 
-    async def ready(self):
-        if self.pending is None and time.monotonic()-self.last_check<1:
-            return self.last_ready
+    async def ready(self, request_id=None):
+        started = time.monotonic()
+        # Cache the completed task itself, dated by worker completion. A waiter
+        # never republishes its result into shared state after another check starts.
+        if self.pending is not None and self.pending.done():
+            ready, completed_at = self.pending.result()
+            age_ms = (time.monotonic()-completed_at)*1000
+            trace = self.pending_trace
+            if age_ms < 1000:
+                if self.sink:
+                    self.sink.emit('dependency_wait', request_id=request_id,
+                        probe_id=trace.data['probe_id'], ready=ready, phase='cached',
+                        duration_ms=0, result_age_ms=age_ms)
+                return ready
+            if self.sink:
+                self.sink.emit('dependency_wait', request_id=request_id,
+                    probe_id=trace.data['probe_id'], ready=ready, phase='expired',
+                    failure='result_expired', result_age_ms=age_ms)
+            self.pending = None
         if self.pending is None:
+            trace = ProbeTrace()
+            self.pending_trace = trace
+            def worker():
+                trace.phase('probe', 'probe')
+                try:
+                    result = bool(self.probe() if self.probe else read_dependencies(
+                        self.database_path, self.cache_path, trace=trace))
+                except Exception as error:
+                    if self.sink:
+                        self.sink.emit('dependency_probe', **trace.snapshot(), ready=False,
+                                       **probe_error(error))
+                    return False, time.monotonic()
+                else:
+                    # Snapshot includes the last dependency and partial timings.
+                    if self.sink:
+                        self.sink.emit('dependency_probe', **trace.snapshot(), ready=result,
+                                       failure='none' if result else 'probe_false')
+                    return result, time.monotonic()
             async def run():
-                try: return bool(await asyncio.to_thread(self.probe))
-                except Exception: return False
+                try: return await asyncio.to_thread(worker)
+                except Exception as error:
+                    if self.sink:
+                        self.sink.emit('dependency_probe', **trace.snapshot(), ready=False, **probe_error(error))
+                    return False, time.monotonic()
             self.pending = asyncio.create_task(run())
-        task = self.pending
+        task, trace = self.pending, self.pending_trace
         try:
-            ready = await asyncio.wait_for(asyncio.shield(task),timeout=self.readiness_timeout)
-            self.last_check, self.last_ready = time.monotonic(), ready
-            if self.pending is task: self.pending = None
-            return ready
+            ready, completed_at = await asyncio.wait_for(asyncio.shield(task),timeout=self.readiness_timeout)
+            age_ms = (time.monotonic()-completed_at)*1000
+            # No retry inside a request, even if its waiter was delayed for a full TTL.
+            expired = age_ms >= 1000
+            if self.sink:
+                self.sink.emit('dependency_wait', request_id=request_id, probe_id=trace.data['probe_id'],
+                    ready=False if expired else ready, phase='expired' if expired else 'completed',
+                    failure='result_expired' if expired else 'none', result_age_ms=age_ms,
+                    duration_ms=(time.monotonic()-started)*1000, deadline_ms=self.readiness_timeout*1000)
+            return False if expired else ready
         except asyncio.TimeoutError:
             # Keep one in-flight probe; repeated requests cannot create unbounded workers.
+            if self.sink:
+                self.sink.emit('dependency_wait', **trace.snapshot(), request_id=request_id,
+                    ready=False, failure='await_timeout', exception_type='TimeoutError',
+                    wait_ms=(time.monotonic()-started)*1000, deadline_ms=self.readiness_timeout*1000)
             return False
 
     async def __call__(self, scope, receive, send):
@@ -82,11 +187,12 @@ class OperationalMiddleware:
                     info.update(dropped=self.sink.dropped, write_failures=self.sink.write_failures,
                                 queued=self.sink.queue.qsize())
                 return await JSONResponse(info, headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex'})(scope,receive,send)
-            ready = True if path=='/_ops/live' else await self.ready()
+            request_id = uuid.uuid4().hex
+            ready = True if path=='/_ops/live' else await self.ready(request_id)
             if path=='/_ops/ready' and self.sink:
-                self.sink.emit('dependency_check',ready=ready)
+                self.sink.emit('dependency_check',ready=ready,request_id=request_id)
             response=JSONResponse({'status':'ok' if ready else 'unavailable'},status_code=200 if ready else 503,
-                headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex'})
+                headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Request-ID':request_id})
             return await response(scope,receive,send)
         if not self.sink: return await self.app(scope,receive,send)
         request_id = uuid.uuid4().hex  # Never accept a client identifier as log data.
