@@ -14,7 +14,7 @@ FAMILY = 'room_contract_d3'
 
 def family(db):
     row = db.scalar(select(DocumentVersion).where(DocumentVersion.kind == 'family', DocumentVersion.key == FAMILY).order_by(DocumentVersion.version.desc()))
-    require(row is not None, 'La biblioteca D3 todavía no está preparada.')
+    require(row is not None and row.active and row.status == 'draft', 'Familia contractual ausente, inactiva o retirada.')
     return row
 
 

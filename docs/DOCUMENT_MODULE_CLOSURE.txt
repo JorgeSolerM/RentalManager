@@ -1,0 +1,68 @@
+D6 publicado y cierre técnico documental D1–D6 — 08/12/2026
+
+Despliegue autorizado sobre 7e2b345. Sin migración: revisión a6d45e820901.
+Respaldo SQLite, componentes y documentos privados; reversión de código en
+ data/runtime/document-d6-close-20261208/control.py rollback
+con servidor administrativo detenido. El manifiesto final incluye las
+correcciones de auditoría. Conservar esquema, biblioteca e historial; nunca
+restaurar la base antigua sobre actividad posterior ni borrar documentos.
+
+D6 incorpora cinco contratos y ocho comunicaciones en seis categorías,
+reutilizando motor, biblioteca y archivo. Todas sus familias son estructuras
+pendientes de modelo confirmado. Procedencia de importes registrada y revisable.
+No se habilita emisión real, aprobación jurídica ni envíos automáticos.
+
+Auditoría única del conjunto: 124 pruebas generales superadas; 9 comprobaciones
+específicas posteriores superadas (incluyen cinco nuevos casos y cuatro
+integraciones afectadas). El primer lanzamiento de la batería no pudo crear
+sus temporales/resultados por permisos; se completó bajo la cuenta autorizada.
+No se repitió la batería general tras corregir defectos.
+
+Defectos demostrados y corregidos:
+- Almacén privado incompatible con Session ligada a Connection transaccional.
+- Familia contractual retirada/inactiva todavía utilizable para generar.
+- Resolución que recuperaba una versión antigua al desactivar/retirar la actual.
+- Filtro de archivo ocultaba los originales necesarios para vincular firmados;
+  se conservan también ambas referencias de contexto al volver a Todas.
+- Formulario de contrato fallaba al retirar una cláusula de mensualidades.
+Retirada también la etiqueta de candidato aislado de la interfaz publicada.
+
+Cobertura: biblioteca/versionado, tipos/variables, perfiles y precedencia,
+casillas/variantes/exclusiones, generación por reserva e inquilino, numeración,
+referencias, OOXML y PDF, tablas/cabeceras/pies/páginas/firmas, complementarios,
+importación, archivo e historial, firmado explícito, hash/inmutabilidad, SQLite,
+permisos/CSRF/JWT/rutas/carga de archivos, ausencia de caché privada y separación
+económica. Navegador Edge: flujos D2/D3/D6, descargas y firmado vinculado; móvil.
+Tres pares Word/PDF finales (cinco páginas) revisados, sin diferencias visuales
+entre PDF entregado y render DOCX. La fidelidad de futuros modelos requiere
+revisión de sus propios documentos. Advertencia no bloqueante de deprecación
+Starlette/httpx; no se actualizan dependencias ajenas al alcance.
+
+El flujo D3 de navegador se ajustó para seleccionar expresamente sus cláusulas:
+la demo conjunta no tenía los predeterminados que asumía el antiguo ensayo.
+Se completó únicamente el tramo pendiente. No se modificaron textos jurídicos.
+
+Producción: 49 versiones de cláusula/estructura y 21 de familia, todas draft;
+cero documentos emitidos. Sin cambios en archivos privados preexistentes.
+92 tablas preexistentes preservadas durante importación. Rutas efectivas,
+SQLite y permisos comprobados. LibreOffice local verificado con código instalado
+y datos sintéticos, sin servicios externos. Acceso documental solo local;
+el acceso remoto de consulta sigue sin permitir leer/escribir documentación.
+
+Guías privadas centralizadas (no contienen datos personales reales en Git):
+ data/runtime/document-d6-close-20261208/GUIA-JURIDICA.html
+ data/runtime/document-d6-close-20261208/GUIA-MANUAL.html
+Informe, capturas, manifiesto y resultados en el mismo directorio.
+Demo sintética independiente: http://127.0.0.1:8797/document-archive
+No se solicita todavía ejecutar la validación manual.
+
+Pendiente: modelos jurídicos completos, confirmación de originales OneDrive,
+anexos/inventarios/traducciones y revisión/aprobación jurídica; validación del
+usuario. No se considera que el nombre de un archivo confirme su aplicabilidad.
+El estado firmado no verifica criptografía. Se aceptan únicamente DOCX/PDF
+validados y con límites de tamaño; contenidos activos se rechazan. Sin firma
+electrónica. El cierre técnico no autoriza emitir contratos reales.
+
+Conservados output/, cambios pendientes, originales y entorno económico.
+Sin cambios en circuito económico, piloto, VERI*FACTU, Cloudflare, PWA, iCal
+ni web pública. Los ensayos solo usan bases documentales sintéticas aisladas.

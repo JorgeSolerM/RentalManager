@@ -12,6 +12,9 @@ from backend.services.document_rules import require, canonical
 from backend.services.document_docx import validate_docx
 
 CATEGORIES = {'contract':'Contrato existente','extension':'Ampliación de contrato','amendment':'Modificación de condiciones','termination':'Rescisión','key_handover':'Entrega de llaves','key_return':'Devolución de llaves','inventory':'Inventario','annex':'Anexo'}
+from backend.services.document_catalog import D6
+CATEGORIES.update({k:v[0] for k,v in D6.items()})
+
 STATES = {'draft':'Borrador','issued':'Emitido / aportado','signed':'Firmado declarado'}
 
 def context(db, booking_id=None, tenant_id=None):

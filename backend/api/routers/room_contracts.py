@@ -23,9 +23,11 @@ def page(request, db, booking_id, error=None, submitted=None):
 def form_config(form, groups):
     result = {'values': {key: form.get('value.' + key) or None for key in VARIABLES if 'value.' + key in form}, 'selection': {key: form.get('variant.' + key) if form.get('include.' + key) == 'on' else False for key in groups}}
     if 'monthly_clause' in form:
-        require(form.get('monthly_clause') in ('', 'c08', 'c09'), 'Cláusula mensual no válida.')
+        choice = form.get('monthly_clause')
+        require(choice in ('', 'c08', 'c09') and (not choice or groups.get(choice)), 'Cláusula mensual no disponible.')
         for key in ('c08', 'c09'):
-            result['selection'][key] = groups[key][0].variant if form.get('monthly_clause') == key else False
+            if key in groups:
+                result['selection'][key] = groups[key][0].variant if choice == key else False
     return result
 
 

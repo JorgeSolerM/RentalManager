@@ -9,19 +9,21 @@ from backend.models.document_archive import DocumentAttachment,install_archive_g
 from backend.database.document_schema_v1 import install_guards
 from backend.services import document_archive as a, complementary_documents as s, document_service as library,document_pdf
 from tests.d3_examples import seed_booking,seed_test_library
+from backend.services.document_catalog import D6
 @pytest.fixture
 def booking(db_session):
  install_guards(db_session.connection());install_archive_guards(db_session.connection());db_session.commit();seed_test_library(db_session)
  for key in {k for slots in s.FAMILIES.values() for k,_ in slots if k.startswith('d4_')}:
   library.save_version(db_session,kind='clause',name=key,variant='v1',language='es',title='Test '+key,category='d4_review',payload={'blocks':[{'type':'paragraph','text':'Prueba para {{tenant.name}} sin valor jurídico.'}]})
  for category,slots in s.FAMILIES.items():
+  if category in D6:continue
   library.save_version(db_session,kind='family',name='d4_'+category,variant='standard',language='es',title=category,category='d4_review',payload={'synthetic':True,'slots':[{'key':k,'required':v,'order':i,'default':'v1' if v else False} for i,(k,v) in enumerate(slots)]})
  db_session.commit();return seed_booking(db_session)
 def pdf_bytes(active=False):
  w=PdfWriter();w.add_blank_page(400,600)
  if active:w.add_js('app.alert("test")')
  out=io.BytesIO();w.write(out);return out.getvalue()
-@pytest.mark.parametrize('category',list(s.FAMILIES))
+@pytest.mark.parametrize('category',[k for k in s.FAMILIES if k not in D6])
 def test_families_no_business_writes(db_session,booking,category):
  names=[n for n in inspect(db_session.bind).get_table_names() if not n.startswith('document_')]
  before={n:db_session.execute(text('SELECT * FROM "'+n+'"')).fetchall() for n in names}

@@ -3,6 +3,7 @@ import json
 from fastapi import APIRouter,Depends,HTTPException,Request
 from fastapi.responses import RedirectResponse,Response
 from sqlalchemy import text
+from backend.services.document_catalog import D6,SECTIONS,GROUPS,MONEY,FIELDS,family_key,fields_for
 from backend.api.routers.documents import local_only,templates,integer
 from backend.database.session import get_db
 from backend.models.document_archive import DocumentAttachment
@@ -17,12 +18,20 @@ def location(booking_id,tenant_id):
     return '/document-archive?'+('booking_id='+str(booking_id) if booking_id else 'tenant_id='+str(tenant_id))
 
 @router.get('')
-def listing(request:Request,booking_id:int|None=None,tenant_id:int|None=None,db=Depends(get_db)):
+def listing(request:Request,booking_id:str|None=None,tenant_id:str|None=None,section:str|None=None,db=Depends(get_db)):
     try:
-        booking,person=service.context(db,booking_id,tenant_id)
-        records,attachments=service.listing(db,booking_id,tenant_id)
+        booking_id=int(booking_id) if booking_id else None
+        tenant_id=int(tenant_id) if tenant_id else None
+        require((booking_id is None or booking_id>0) and (tenant_id is None or tenant_id>0),'Referencia no válida.')
+        require(section is None or section in SECTIONS, "Categoría desconocida.")
+        booking,person=service.context(db,booking_id,tenant_id) if booking_id or tenant_id else (None,None)
+        records,attachments=service.listing(db,booking_id,tenant_id) if booking_id or tenant_id else ([],[])
+        link_records,link_attachments=records,attachments
+        if section:
+            records=[r for r in records if GROUPS.get(json.loads(r.snapshot).get('category','contract'))==section]
+            if section!='attachments':attachments=[a for a in attachments if GROUPS.get(a.category)==section]
     except ValueError as exc:raise HTTPException(404,str(exc))
-    return templates.TemplateResponse(request=request,name='pages/document_archive.html',context={'booking':booking,'person':person,'booking_id':booking_id,'tenant_id':tenant_id,'records':records,'attachments':attachments,'categories':service.CATEGORIES,'states':service.STATES},headers=HEADERS)
+    return templates.TemplateResponse(request=request,name='pages/document_archive.html',context={'booking':booking,'person':person,'booking_id':booking_id,'tenant_id':tenant_id,'records':records,'attachments':attachments,'link_records':link_records,'link_attachments':link_attachments,'categories':service.CATEGORIES,'states':service.STATES,'sections':SECTIONS,'section':section,'groups_map':GROUPS,'d6':D6},headers=HEADERS)
 
 @router.post('/upload')
 async def upload(request:Request,db=Depends(get_db)):
@@ -56,20 +65,21 @@ def convert(record_id:str,db=Depends(get_db)):
 def form(request:Request,booking_id:int,category:str,tenant_id:int|None=None,db=Depends(get_db)):
     try:
         family=supplements.family(db,category)
-        booking,_,ctx,choices=room_contract_service.context(db,booking_id,{'tenant_id':tenant_id})
-        values,_=library.source_values(db,booking_id,**{k:ctx.get(k) for k in ('tenant_id','landlord_id','terms_id')})
+        booking,values,ctx,choices=supplements.document_context(db,booking_id or None,{'tenant_id':tenant_id})
+        require(booking_id or category in D6,'Esta familia requiere reserva.')
         # Display the same precedence used by resolve: scope, source, final.
         defaults={'values':{},'selection':{}}
         from sqlalchemy import select
         from backend.models.document import DocumentDefault
         for scope,target in [('general',0),('property',ctx['property_id']),('room',ctx['room_id'])]:
+            if target is None:continue
             profile=db.scalar(select(DocumentDefault).where(DocumentDefault.family==family.key,DocumentDefault.scope==scope,DocumentDefault.target==target).order_by(DocumentDefault.id.desc()))
             if profile:
                 for kind,data in json.loads(profile.payload).items():defaults[kind].update(data)
         defaults['values'].update(values)
         for slot in json.loads(family.payload)['slots']:defaults['selection'].setdefault(slot['key'],slot['default'])
     except ValueError as exc:raise HTTPException(404,str(exc))
-    return templates.TemplateResponse(request=request,name='pages/complementary_document.html',context={'booking':booking,'category':category,'title':service.CATEGORIES[category],'groups':supplements.groups(db,category),'defaults':defaults,'ctx':ctx,'choices':choices,'variables':VARIABLES},headers=HEADERS)
+    return templates.TemplateResponse(request=request,name='pages/complementary_document.html',context={'booking':booking,'category':category,'title':service.CATEGORIES[category],'groups':supplements.groups(db,category),'defaults':defaults,'ctx':ctx,'choices':choices,'variables':VARIABLES,'booking_id':booking_id,'d6':category in D6,'money':MONEY,'fields':fields_for(category) if category in D6 else None,'source_values':values},headers=HEADERS)
 
 @router.post('/compose/{booking_id}/{category}')
 async def generate(request:Request,booking_id:int,category:str,db=Depends(get_db)):
@@ -80,11 +90,12 @@ async def generate(request:Request,booking_id:int,category:str,db=Depends(get_db
         final={'values':{name:form.get('value.'+name) or None for name in VARIABLES if 'value.'+name in form},'selection':{key:form.get('variant.'+key) if form.get('include.'+key)=='on' else False for key in supplements.groups(db,category)}}
         parties={k:integer(form,k) for k in ('tenant_id','landlord_id','terms_id')}
         if form.get('action')=='defaults':
-            _,_,ctx,_=room_contract_service.context(db,booking_id,parties)
+            _,_,ctx,_=supplements.document_context(db,booking_id or None,parties)
             scope=str(form.get('scope'));require(scope in ('general','property','room'),'Nivel no válido.')
-            library.save_defaults(db,'d4_'+category,scope,{'general':0,'property':ctx['property_id'],'room':ctx['room_id']}[scope],{'selection':final['selection'],'values':{k:v for k,v in final['values'].items() if k.startswith('conditions.')}})
-        else:supplements.compose(db,booking_id,category,final,parties,form.get('parent_record_id') or None)
-        db.commit();return RedirectResponse(location(booking_id,None),303)
+            require(scope=='general' or booking_id,'Este nivel requiere una reserva.')
+            library.save_defaults(db,family_key(category),scope,{'general':0,'property':ctx['property_id'],'room':ctx['room_id']}[scope],{'selection':final['selection'],'values':{k:v for k,v in final['values'].items() if k.startswith('conditions.')}})
+        else:supplements.compose(db,booking_id or None,category,final,parties,form.get('parent_record_id') or None,{name:str(form.get('source.'+name,'')) for name in MONEY})
+        db.commit();return RedirectResponse(location(booking_id,parties.get('tenant_id')),303)
     except (ValueError,OSError) as exc:
         db.rollback();raise HTTPException(400,str(exc) if isinstance(exc,ValueError) else 'No se pudo generar el borrador.')
 

@@ -24,7 +24,7 @@ def keep_committed_documents(session):
 
 
 def private_root(db):
-    database = db.get_bind().url.database
+    database = db.get_bind().engine.url.database
     require(database and database != ':memory:', 'Se requiere una base documental en archivo.')
     root = Path(database).resolve().parent / 'documents-private'
     require(not root.is_symlink() and root.resolve().parent == Path(database).resolve().parent, 'Almacén privado no válido.')
@@ -73,7 +73,7 @@ def save_version(db, *, kind, name, variant, language, title, category, payload,
     require(isinstance(title, str) and 1 <= len(title.strip()) <= 180 and '{{' not in title, 'Título no válido.')
     text_tokens(title)
     previous = db.scalar(select(DocumentVersion).where(DocumentVersion.kind == kind, DocumentVersion.key == name, DocumentVersion.variant == variant, DocumentVersion.language == language).order_by(DocumentVersion.version.desc()))
-    if previous and previous.category in ('d3_review','d4_review'):
+    if previous and previous.category in ('d3_review','d4_review','d6_review'):
         category = previous.category
         payload = dict(payload)
         if kind == 'clause':
@@ -96,7 +96,7 @@ def save_version(db, *, kind, name, variant, language, title, category, payload,
 def transition(db, row, action):
     require(row is not None, 'Versión no encontrada.')
     if action == 'approve':
-        require(row.category not in ('d3_review','d4_review'), 'D3 pendiente de aprobación; activación real bloqueada.')
+        require(row.category not in ('d3_review','d4_review','d6_review'), 'D3 pendiente de aprobación; activación real bloqueada.')
         require(row.status == 'draft', 'Solo se aprueba un borrador.')
         validate_payload(row.kind, json.loads(row.payload))
         row.status = 'approved'
@@ -183,9 +183,9 @@ def resolve(db, family, final, source=None, context=None, *, review=False):
         require(choice is not False or not slot['required'], 'Cláusula obligatoria: ' + slot['key'])
         if choice is False:
             continue
-        row = db.scalar(select(DocumentVersion).where(DocumentVersion.kind == 'clause', DocumentVersion.key == slot['key'], DocumentVersion.variant == choice, DocumentVersion.language == family.language, DocumentVersion.active.is_(True), (DocumentVersion.status.in_(['draft','approved']) if review else DocumentVersion.status == 'approved')).order_by(DocumentVersion.version.desc()).limit(1))
-        require(row is not None, 'No hay variante activa disponible: ' + slot['key'])
-        require(not review or row.category in ('d3_review','d4_review'), 'Texto sin procedencia de revisión.')
+        row = db.scalar(select(DocumentVersion).where(DocumentVersion.kind == 'clause', DocumentVersion.key == slot['key'], DocumentVersion.variant == choice, DocumentVersion.language == family.language, (DocumentVersion.status.in_(['draft','approved','retired']) if review else DocumentVersion.status.in_(['approved','retired']))).order_by(DocumentVersion.version.desc()).limit(1))
+        require(row is not None and row.active and row.status != 'retired', 'No hay variante activa disponible: ' + slot['key'])
+        require(not review or row.category in ('d3_review','d4_review','d6_review'), 'Texto sin procedencia de revisión.')
         clauses.append({'id': row.id, 'key': row.key, 'variant': row.variant, 'version': row.version, 'language': row.language, 'title': row.title, 'annex': slot.get('annex', False), 'payload': json.loads(row.payload)})
     chosen = {c['key']: c for c in clauses}
     def matches(rule):
@@ -251,7 +251,7 @@ def download(db, record):
 
 def issue(db, record):
     require(record is not None, 'Documento no encontrado.')
-    require(not (json.loads(record.snapshot).get('d3_draft') or json.loads(record.snapshot).get('d4_draft')), 'Emisión real deshabilitada.')
+    require(not (json.loads(record.snapshot).get('d3_draft') or json.loads(record.snapshot).get('d4_draft') or json.loads(record.snapshot).get('d6_draft')), 'Emisión real deshabilitada.')
     if record.status == 'issued':
         return record
     used = list(db.scalars(select(DocumentVersion).join(DocumentUse, DocumentUse.version_id == DocumentVersion.id).where(DocumentUse.record_id == record.id)))

@@ -1,8 +1,8 @@
 {% extends 'layouts/base.html' %}
 {% block title %}Vista previa del borrador{% endblock %}
-{% block content %}<a href="/document-archive?booking_id={{ item.booking_id }}">Documentos de esta reserva · Word y PDF</a>
+{% block content %}<a href="/document-archive?{% if item.booking_id %}booking_id={{ item.booking_id }}{% else %}tenant_id={{ snapshot.context.tenant_id }}{% endif %}">Documentos de esta ficha · Word y PDF</a>
 <link rel="stylesheet" href="/static/css/room_contract.css">
-<section class="contract-workspace"><h1>Vista previa</h1><p class="alert alert-warning">{{ snapshot.number }} · Pendiente de aprobación · No firmar. Emisión real deshabilitada.</p>
-<p><a class="btn btn-primary" href="/documents/records/{{ item.id }}/download">Descargar DOCX de revisión</a> <a class="btn btn-outline-secondary" href="/room-contracts/booking/{{ item.booking_id }}">Volver al generador</a></p>
+<section class="contract-workspace"><h1>Vista previa</h1><p class="alert alert-warning">{% if snapshot.get('structure_only') %}ESTRUCTURA PENDIENTE DE MODELO CONFIRMADO · No firmar ni enviar.{% else %}{{ snapshot.number }} · Pendiente de aprobación · No firmar.{% endif %} Emisión real deshabilitada.</p>
+<p><a class="btn btn-primary" href="/documents/records/{{ item.id }}/download">Descargar DOCX de revisión</a> <a class="btn btn-outline-secondary" href="/document-archive?{% if item.booking_id %}booking_id={{ item.booking_id }}{% else %}tenant_id={{ snapshot.context.tenant_id }}{% endif %}">Volver al generador</a></p>
 {% for clause in snapshot.resolved %}<article class="contract-preview"><h2>{{ clause.heading }}</h2>{% for block in clause.blocks %}{% if block.type=='table' %}<div class="table-responsive"><table class="table">{% for row in block.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</table></div>{% elif block.text is defined %}<p>{{ block.text }}</p>{% endif %}{% endfor %}</article>{% endfor %}</section>
 {% endblock %}
