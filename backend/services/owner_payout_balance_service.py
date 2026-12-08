@@ -1,6 +1,6 @@
 """One read-only source of payout balances and derived administrative states."""
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from backend.models.owner_settlement import OwnerPayout,OwnerSettlement,OwnerSettlementLine
 from backend.models.owner_payout_correction import OwnerPayoutCorrectionOperation
 from backend.models.owner_payout_return import OwnerPayoutReturn
@@ -57,5 +57,8 @@ class OwnerPayoutBalanceService:
     def pending_returns(self,db,owner_id):
         lines=list(db.scalars(select(OwnerSettlementLine).where(OwnerSettlementLine.owner_id==owner_id)))
         consumed={r.payment_allocation_id for r in lines if r.payment_allocation_id}
-        originals=list(db.scalars(select(PaymentAllocation.payment_id).where(PaymentAllocation.id.in_(consumed))))
-        return list(db.scalars(select(PaymentAllocation.id).join(Payment).where(Payment.corrects_payment_id.in_(originals),Payment.lifecycle=='posted',Payment.direction=='refund',PaymentAllocation.id.not_in(consumed))))
+        # A receipt can fund both custody and settled income. Only a return of
+        # the same original charge can reverse that owner's frozen allocation.
+        # Do not infer this from today's charge policy or exclude deposits globally.
+        originals=select(PaymentAllocation.payment_id,PaymentAllocation.charge_id).where(PaymentAllocation.id.in_(consumed))
+        return list(db.scalars(select(PaymentAllocation.id).join(Payment).where(tuple_(Payment.corrects_payment_id,PaymentAllocation.charge_id).in_(originals),Payment.lifecycle=='posted',Payment.direction=='refund',PaymentAllocation.id.not_in(consumed))))
