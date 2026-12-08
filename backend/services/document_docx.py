@@ -33,7 +33,7 @@ def tag(name):
     return '{' + W + '}' + name
 
 
-def validate_docx(raw):
+def validate_docx(raw, *, template=True):
     require(len(raw) <= 5_000_000, 'DOCX demasiado grande.')
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -70,7 +70,7 @@ def validate_docx(raw):
             body = ET.fromstring(parts['word/document.xml']).find('w:body', NS)
             require(body is not None, 'Cuerpo DOCX ausente.')
             markers = [p for p in body.findall('w:p', NS) if ''.join(p.itertext()).strip() == '[[CLAUSES]]']
-            require(len(markers) == 1, 'Se requiere un marcador [[CLAUSES]] en un párrafo independiente.')
+            require(not template or len(markers) == 1, 'Se requiere un marcador [[CLAUSES]] en un párrafo independiente.')
             return parts
     except (zipfile.BadZipFile, ET.ParseError, KeyError, RuntimeError):
         raise ValueError('Archivo DOCX no válido.') from None

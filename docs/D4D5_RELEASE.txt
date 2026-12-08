@@ -1,0 +1,31 @@
+D4/D5 — Publicación documental, 08/12/2026
+
+Instalación autorizada del candidato document-d4d5-20261208, verificado por
+manifiesto. Se preservan cambios pendientes de reservas mediante integración
+mínima; se instala también el app_factory administrativo efectivo.
+
+Migración exclusiva a6d45e820901, origen verificado 9fa618b3cd78. Conservadas las
+90 tablas previas; añadidos únicamente tabla, índices y guards del archivo
+ documental. Integridad SQLite y claves foráneas correctas. Biblioteca importada
+como borrador. Emisión real deshabilitada.
+
+Respaldo consistente de SQLite, archivos y almacén privado en
+ data/runtime/document-d4d5-deploy-20261208. Reversión de código disponible en
+control.py rollback, con servidor administrativo detenido. Conserva el esquema
+aditivo, la revisión y todo historial; nunca restaura una base antigua ni borra
+archivos documentales. No volver a ejecutar install tras una reversión sin
+preparar un nuevo manifiesto y verificar la revisión vigente.
+
+Comprobación de despliegue sobre componentes instalados y rutas efectivas,
+con base sintética independiente: Word, conversión LibreOffice local, descarga
+privada, adjunto firmado enlazado, bloqueo de emisión, JWT remoto denegado e
+integridad SQLite. Administración productiva responde; archivo sin exposición
+pública. No se repiten las baterías específicas del candidato ya superadas.
+
+El primer intento no instaló por codificación del nombre de tarea iCal. En el
+intento corregido la instalación terminó; una advertencia de dependencia detuvo
+PowerShell durante la comprobación. Se completó solo la comprobación posterior,
+sin repetir la migración ni reinstalar. iCal, proceso público y túnel conservados.
+
+D6 se desarrolla en aislamiento; no está incluido en esta publicación. Sin
+cambios económicos, aprobación jurídica, emisión real ni piloto económico.

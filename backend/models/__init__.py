@@ -99,4 +99,5 @@ from backend.models.owner_recovery_adjustment import OwnerRecoveryAdjustment
 
 from backend.models.booking_economic_operation import BookingEconomicOperation
 
+from backend.models.document_archive import DocumentAttachment
 from backend.models.document import DocumentVersion, DocumentDefault, DocumentRecord, DocumentUse

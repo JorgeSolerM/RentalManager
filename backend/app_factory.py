@@ -74,6 +74,9 @@ def create_app(initialize_database: bool = False) -> FastAPI:
     app.include_router(documents.router)
     from backend.api.routers import room_contracts
     app.include_router(room_contracts.router)
+    from backend.api.routers import document_archive
+    app.include_router(document_archive.router)
+    from backend.core.document_upload_limit import DocumentUploadLimit
     app.include_router(dashboard.router)
     app.include_router(gantt.router)
     app.include_router(properties.router)
@@ -102,4 +105,5 @@ def create_app(initialize_database: bool = False) -> FastAPI:
     install_diagnostics(app, 'admin')
     from backend.core.admin_security import install_admin_security
     install_admin_security(app)
+    app.add_middleware(DocumentUploadLimit)
     return app

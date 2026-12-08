@@ -131,6 +131,8 @@ const BookingUI = {
             this.resetModalState();
 
             this.bookingId = booking.id;
+            const archiveLink = document.getElementById("bookingDocumentsLink");
+            if (archiveLink) { archiveLink.href = "/document-archive?booking_id=" + booking.id; archiveLink.classList.remove("d-none"); }
             const contractLink = document.getElementById("bookingContractLink");
             if (contractLink) { contractLink.href = "/room-contracts/booking/" + booking.id; contractLink.classList.remove("d-none"); }
             const terminationLink = document.getElementById('bookingEarlyTerminationButton');
@@ -377,6 +379,7 @@ const BookingUI = {
     resetModalState() {
 
         this.bookingId = null;
+        document.getElementById("bookingDocumentsLink")?.classList.add("d-none");
         document.getElementById("bookingContractLink")?.classList.add("d-none");
 
         this.importedGuestMode = false;

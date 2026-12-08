@@ -10,6 +10,12 @@ INVALID_XML = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]
 PAYMENTS = ('housinganywhere', 'flatio', 'spotahome', 'transfer', 'direct_debit', 'other')
 # key: (label, type, choices/min/max). This is an allowlist, not arbitrary attributes.
 VARIABLES = {
+    'document.original_date': ('Fecha del contrato original', 'date', None),
+    'document.effective_date': ('Fecha de efectos propuesta', 'date', None),
+    'document.new_end': ('Nueva fecha final propuesta', 'date', None),
+    'document.duration': ('Duración propuesta en texto', 'text', 100),
+    'document.cadastral': ('Referencia catastral revisada', 'text', 60),
+    'document.inventory': ('Relación de inventario revisada', 'text', 2000),
     'tenant.name': ('Inquilino', 'text', 180), 'tenant.document': ('Identificación', 'text', 60),
     'tenant.address': ('Domicilio del inquilino', 'text', 300),
     'tenant.email': ('Correo del inquilino', 'text', 254),
