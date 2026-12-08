@@ -51,4 +51,7 @@
         </li>
     </ul>
 
+{% if request.state.admin_remote|default(false) %}
+<button type="button" class="btn btn-outline-secondary" id="rmInstallApp" hidden>Instalar RentalManager</button>
+{% endif %}
 </div></nav>

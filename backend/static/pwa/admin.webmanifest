@@ -1,0 +1,20 @@
+{
+  "id": "/?app=rentalmanager",
+  "name": "RentalManager",
+  "short_name": "RentalManager",
+  "lang": "es",
+  "description": "Consulta de RentalManager. Requiere conexión y autenticación.",
+  "start_url": "/gantt/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#214c38",
+  "background_color": "#f8f9fa",
+  "prefer_related_applications": false,
+  "icons": [
+    {"src": "icon-192-v1.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512-v1.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "maskable-192-v1.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "maskable-512-v1.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

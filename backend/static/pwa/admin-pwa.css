@@ -1,0 +1,6 @@
+/* Remote-only. No private offline copy or browser storage. */
+#rmInstallApp[hidden] { display: none !important; }
+#rmInstallApp { min-height: 44px; margin: .75rem 1rem; }
+.rm-pwa-locked > :not(.rm-pwa-message) { display: none !important; }
+.rm-pwa-message { max-width: 32rem; margin: 15vh auto; padding: 1.5rem; text-align: center; }
+.rm-pwa-message button { min-height: 44px; margin-top: 1rem; }
