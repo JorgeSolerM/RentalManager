@@ -16,7 +16,7 @@ from backend.models.payment import Payment
 from backend.models.owner_bank_account import OwnerBankAccount
 from backend.models.owner_settlement import Expense, ExpenseCategory, ManagementFeeTerms, OwnerSettlement, OwnerPayout
 from backend.services.expense_correction_service import ExpenseCorrectionService
-from backend.services.expense_service import ExpenseService
+from backend.services.expense_service import ExpenseService, request_id
 from backend.services.expense_category_service import ExpenseCategoryService
 from backend.services.owner_settlement_service import OwnerSettlementService
 from backend.services.settlement_selection_service import SettlementSelectionService
@@ -36,7 +36,11 @@ def page(request, db, mode, **context):
         item = context['item']
         context['ownership_info'] = expense_ownership_info(db, item.property_id, item.expense_date)
         context['category'] = db.get(ExpenseCategory, item.category_id)
-        context['expense_history'] = ExpenseCorrectionService().history(db, item.id)
+        corrections = ExpenseCorrectionService()
+        context['expense_history'] = corrections.history(db, item.id)
+        if item.lifecycle == 'posted' and not getattr(request.state, 'admin_remote', False):
+            context['expense_actions'] = corrections.available_actions(
+                db, item, context['payments'], context['expense_history'])
     return templates.TemplateResponse(request=request, name="pages/owner_economy.html", context={
         "request": request, "mode": mode, "today": business_today(), "key": str(uuid4()),
         "owners": list(db.scalars(select(Owner).order_by(Owner.legal_name))),
@@ -104,19 +108,34 @@ def expense_detail(request: Request, expense_id: int, db=Depends(get_db)):
 async def expense_pay(request: Request, expense_id: int, db=Depends(get_db)):
     f = await request.form()
     try:
+        original = str(f.get("corrects_id", ""))
+        if original and (not original.isdecimal() or int(original) < 1):
+            raise ValueError("Seleccione un pago original válido para la devolución.")
         expenses.pay(db, expense_id, effective_date=date.fromisoformat(f["effective_date"]), amount=f["amount"],
             paid_by=f["paid_by"], paid_by_owner_id=int(f["paid_by_owner_id"]) if f.get("paid_by_owner_id") else None,
             method=f["method"], request_key=f["request_key"], reference=f.get("reference"),
-            corrects_id=int(f["corrects_id"]) if f.get("corrects_id") else None)
+            corrects_id=int(original) if original else None)
         return RedirectResponse(f"/expenses/{expense_id}", 303)
     except (ValueError, KeyError) as exc:
-        return page(request, db, "expense", item=db.get(Expense, expense_id), error=str(exc),
+        values = {name: str(f[name]) for name in (
+            "corrects_id", "effective_date", "amount", "paid_by", "paid_by_owner_id", "method", "reference"
+        ) if name in f}
+        try:
+            values["request_key"] = request_id(f.get("request_key"))
+        except ValueError:
+            pass  # The template supplies a fresh key only if the submitted one was invalid.
+        return page(request, db, "expense", item=db.get(Expense, expense_id), error=str(exc), values=values,
                     balance=expenses.balance(db, expense_id), payments=expenses.payments(db, expense_id))
 
 
 @router.get("/settlements")
 def settlement_list(request: Request, db=Depends(get_db)):
-    return page(request, db, "settlements", items=list(db.scalars(select(OwnerSettlement).order_by(OwnerSettlement.id.desc()))))
+    from backend.services.owner_payout_balance_service import OwnerPayoutBalanceService
+    items = list(db.scalars(select(OwnerSettlement).order_by(OwnerSettlement.id.desc())))
+    balances = OwnerPayoutBalanceService()
+    pending = {item.id: balances.summary(db, item)['remaining']
+               for item in items if item.status == 'closed'}
+    return page(request, db, "settlements", items=items, pending=pending)
 
 
 @router.get("/settlements/new")

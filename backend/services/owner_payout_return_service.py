@@ -26,14 +26,16 @@ class OwnerPayoutReturnService:
         if active is None:blockers.append('El pago está anulado administrativamente. No admite una devolución bancaria.')
         if p.owner_id!=settlement.owner_id or p.method!='bank_transfer' or not p.account_snapshot.get('iban'):blockers.append('Transferencia o beneficiario no identificados inequívocamente. Requiere otro procedimiento.')
         from backend.models.owner_transfer_incident import OwnerTransferIncident
-        if db.scalar(select(OwnerTransferIncident.id).where(OwnerTransferIncident.payout_root_id==root)):blockers.append('Transferencia con incidencia bancaria: su recuperación requiere el circuito específico, todavía no habilitado.')
+        incident_id = db.scalar(select(OwnerTransferIncident.id).where(OwnerTransferIncident.payout_root_id == root))
+        if incident_id is not None:
+            blockers.append(f'Transferencia con incidencia bancaria #{incident_id}. Consulte o registre los abonos en las recuperaciones de la incidencia. No se admite una devolución ordinaria.')
         if settlement.selection.get('billing'):blockers.append('Liquidación con compensaciones de facturación. Requiere revisión específica.')
         if inspect(db.connection()).has_table('fee_compensations'):
             from backend.models.fee_billing import FeeCompensation
             if db.scalar(select(FeeCompensation.id).where(FeeCompensation.settlement_id==settlement_id).limit(1)):blockers.append('Existen compensaciones vinculadas; no se alteran sus fondos mediante este circuito.')
         returned=b['returned_by_root'].get(root,ZERO);maximum=p.amount-returned if active else ZERO
         if maximum<=ZERO and active:blockers.append('El pago ya está devuelto íntegramente.')
-        return dict(settlement=settlement,selected=selected,payout=p,root_id=root,balance=b,returned=returned,maximum=maximum,blockers=blockers,history=[r for r in b['returns'] if r.transfer_root_id==root])
+        return dict(settlement=settlement,selected=selected,payout=p,root_id=root,incident_id=incident_id,balance=b,returned=returned,maximum=maximum,blockers=blockers,history=[r for r in b['returns'] if r.transfer_root_id==root])
 
     def normalized(self,amount=None,effective_date=None,bank_reference=None,reason=None,receiving_iban=None,bank_transaction_id=None,received=False):
         if received is not True:raise ValueError('Confirme que el dinero ya está abonado en la cuenta identificada y corresponde a una transferencia destinada correctamente al propietario.')

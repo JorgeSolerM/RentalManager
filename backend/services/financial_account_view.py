@@ -44,15 +44,18 @@ def account_view(db, charges, balances, payments, today):
                        and p.method == 'sepa_direct_debit' for p, _ in movements[charge.id])
         states[charge.id] = dict(label=state[0], css=state[1], returned=returned,
             reopened=returned and charge.lifecycle == 'posted' and balance.outstanding_amount > 0)
+    # Display original signed charges, never custody-adjusted balance amounts.
+    originals = {c.id: c.amount if c.direction == 'debit' else -c.amount for c in charges}
     outstanding = [c for c in charges if c.lifecycle == 'posted' and c.direction == 'debit'
                    and balances[c.id].outstanding_amount > 0]
     future = [c for c in outstanding if c.due_date > today]
-    return dict(movements=movements, batches=batches, states=states,
+    return dict(movements=movements, batches=batches, states=states, originals=originals,
+        posted=sum((originals[c.id] for c in charges if c.lifecycle == 'posted'), Decimal('0.00')),
         future=sum((balances[c.id].outstanding_amount for c in future), Decimal('0.00')),
         due_today=sum((balances[c.id].outstanding_amount for c in outstanding
                        if c.due_date == today), Decimal('0.00')),
         next_due=min((c.due_date for c in future), default=None),
-        planned=sum((balances[c.id].original_amount for c in charges if c.lifecycle != 'void'), Decimal('0.00')),
+        planned=sum((originals[c.id] for c in charges if c.lifecycle != 'void'), Decimal('0.00')),
         deposit=sum((c.amount for c in charges if c.lifecycle != 'void' and c.type == 'security_deposit'), Decimal('0.00')))
 
 

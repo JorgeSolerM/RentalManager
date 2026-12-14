@@ -7,7 +7,7 @@
     <div class="col-sm-6 col-xl-3"><dt>Vencido</dt><dd class="fs-5 mb-0">{{ '%.2f'|format(summary.overdue_balance) }} €</dd><small>Vencimiento anterior a hoy.</small></div>
     <div class="col-sm-6 col-xl-3"><dt>Previsto futuro pendiente</dt><dd class="mb-0">{{ '%.2f'|format(account.future) }} €</dd>{% if account.next_due %}<small>Próximo: {{ account.next_due.strftime('%d/%m/%Y') }}</small>{% endif %}</div>
     <div class="col-sm-6 col-xl-3"><dt>Exigible hoy</dt><dd class="mb-0">{{ '%.2f'|format(account.due_today) }} €</dd></div>
-    <div class="col-sm-6 col-xl-3"><dt>Total del plan generado</dt><dd class="mb-0">{{ '%.2f'|format(account.planned) }} €</dd><small>De ello, fianza: {{ '%.2f'|format(account.deposit) }} €. Contabilizado: {{ '%.2f'|format(summary.charged_total) }} €.</small></div>
+    <div class="col-sm-6 col-xl-3"><dt>Total del plan generado</dt><dd class="mb-0">{{ '%.2f'|format(account.planned) }} €</dd><small>De ello, fianza: {{ '%.2f'|format(account.deposit) }} €. Contabilizado: {{ '%.2f'|format(account.posted) }} €.</small></div>
     <div class="col-sm-6 col-xl-3"><dt>Caja neta recibida</dt><dd class="mb-0">{{ '%.2f'|format(summary.received_total) }} €</dd><small>Sin aplicar: {{ '%.2f'|format(summary.unapplied_balance) }} €.</small></div>
   </dl>
   <p class="small text-muted mt-3 mb-0">Futuro, exigible hoy y vencido desglosan el saldo pendiente de los cargos de cobro. Los borradores no son exigibles. La fianza no es renta ordinaria.</p>

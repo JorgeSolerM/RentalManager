@@ -126,9 +126,12 @@ class ExpenseService:
             if corrects_id:
                 original = db.get(ExpensePayment, corrects_id)
                 if (original is None or original.expense_id != expense_id or original.direction != "payment" or original.lifecycle != "posted"
-                        or original.paid_by != paid_by or original.paid_by_owner_id != paid_by_owner_id
-                        or effective_date < original.effective_date):
+                        or original.paid_by != paid_by or original.paid_by_owner_id != paid_by_owner_id):
                     raise ValueError("La corrección debe conservar el gasto y quién pagó originalmente.")
+                if effective_date < original.effective_date:
+                    raise ValueError(
+                        f"La fecha de devolución no puede ser anterior a la del pago original ({original.effective_date:%d/%m/%Y})."
+                    )
                 returned = sum(db.scalars(select(ExpensePayment.amount).where(ExpensePayment.corrects_id == corrects_id)), ZERO)
                 if amount > original.amount - returned or amount > balance.paid:
                     raise ValueError("La devolución supera el pago disponible.")

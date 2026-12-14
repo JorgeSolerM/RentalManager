@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -16,6 +17,7 @@ from backend.services.manual_payment_service import ManualPaymentService, METHOD
 from backend.services.sepa_collection_service import SepaCollectionService
 from backend.services.collection_plan_service import CollectionPlanService
 from backend.services.payment_assignment_service import PaymentAssignmentService
+from backend.services import payment_reference
 from backend.services.payment_correction_service import PaymentCorrectionService
 from backend.services.financial_account_view import account_view, movement_label
 from backend.services.booking_economic_service import BookingEconomicService, KINDS
@@ -25,6 +27,22 @@ router = APIRouter(prefix="/bookings")
 templates = Jinja2Templates(directory="backend/templates")
 service = FinancialService()
 manual_payments = ManualPaymentService()
+
+
+def _payment_db(request: Request, db: Session = Depends(get_db)):
+    """Attach the private journal only to ordinary local payment requests."""
+    if getattr(request.state, 'admin_remote', None) is False:
+        url = db.get_bind().engine.url
+        if url.get_backend_name() == 'sqlite' and url.database and Path(url.database).is_absolute():
+            db.info['reference_log'] = payment_reference.log_path(Path(url.database))
+    return db
+
+
+def _reference_context(db, booking_id):
+    try:
+        return payment_reference.reference_context(db, booking_id)
+    except (ValueError, OSError):
+        raise HTTPException(409, 'No se pudo verificar el historial de referencias.') from None
 
 
 def _inclusive_period_end(period_end):
@@ -50,7 +68,7 @@ def booking_finance(
     request: Request,
     booking_id: int,
     use_legacy_price: bool = False,
-    db: Session = Depends(get_db),
+    db: Session = Depends(_payment_db),
 ):
     booking = _booking(db, booking_id)
     terms_versions = service.repository.list_terms(db, booking_id)
@@ -89,6 +107,15 @@ def booking_finance(
         total_expected += confirmed_terms.deposit_agreed
     payments = manual_payments.history(db, booking_id)
     account = account_view(db, charges, balances, payments, business_today())
+    corrections = PaymentCorrectionService()
+    history = corrections.history(db, booking_id)
+    editable_receipts = set()
+    if not getattr(request.state, 'admin_remote', False):
+        for payment in payments:
+            if corrections.assignments.payment_blocker(db, payment):
+                continue
+            if not corrections.form(db, booking_id, payment.id)['blockers']:
+                editable_receipts.add(payment.id)
     return templates.TemplateResponse(
         request=request,
         name="pages/booking_finance.html",
@@ -117,8 +144,10 @@ def booking_finance(
             "inclusive_period_end": _inclusive_period_end,
             "payments": payments,
             "unassigned_receipts": PaymentAssignmentService().unassigned(db, booking_id),
-            "corrections": PaymentCorrectionService().history(db, booking_id),
-            "corrections_by_original": {c.original_payment_id:c for c in PaymentCorrectionService().history(db, booking_id)},
+            "editable_receipts": editable_receipts,
+            "corrections": history,
+            **_reference_context(db, booking_id),
+            "corrections_by_original": {c.original_payment_id:c for c in history},
             "account": account,
             "movement_label": movement_label,
             "plan_token": CollectionPlanService().review_token(booking, confirmed_terms) if confirmed_terms and not preview_error else None,
@@ -337,17 +366,20 @@ def assignment_page(request, db, booking_id, payment_id, *, view=None, review=No
     return templates.TemplateResponse(request=request, name='pages/payment_assignment.html',
         context={'booking':booking, 'view':view, 'review':review, 'error':error,
                  'request_key':str(uuid4()), 'payment_methods':ALL_METHODS,
+                 'can_correct': not getattr(request.state, 'admin_remote', False) and not view.get('blocker')
+                                and not PaymentCorrectionService().form(db, booking_id, payment_id)['blockers'],
+                 **_reference_context(db, booking_id),
                  'corrections':PaymentCorrectionService().history(db, booking_id)},
         status_code=status, headers={'Cache-Control':'private, no-store'})
 
 
 @router.get('/{booking_id}/finance/payments/{payment_id}/assign')
-def assign_payment_page(request:Request, booking_id:int, payment_id:int, db:Session=Depends(get_db)):
+def assign_payment_page(request:Request, booking_id:int, payment_id:int, db:Session=Depends(_payment_db)):
     return assignment_page(request,db,booking_id,payment_id)
 
 
 @router.post('/{booking_id}/finance/payments/{payment_id}/assign/{action}')
-async def assign_payment_action(request:Request, booking_id:int, payment_id:int, action:str, db:Session=Depends(get_db)):
+async def assign_payment_action(request:Request, booking_id:int, payment_id:int, action:str, db:Session=Depends(_payment_db)):
     _booking(db,booking_id)
     form=await request.form()
     assignments=PaymentAssignmentService()
@@ -374,26 +406,47 @@ async def assign_payment_action(request:Request, booking_id:int, payment_id:int,
 
 def correction_page(request, db, booking_id, payment_id, kind, *, values=None, review=None, error=None, status=200):
     booking=_booking(db,booking_id)
-    if kind not in ('void','replace'):raise HTTPException(404,'Acción no encontrada.')
+    if kind == 'reference' and (not db.info.get('reference_log') or getattr(request.state, 'admin_remote', False)):
+        raise HTTPException(403, 'Solo revisión local.')
+    if kind not in ('void','replace','reference'):raise HTTPException(404,'Acción no encontrada.')
     try:view=PaymentCorrectionService().form(db,booking_id,payment_id)
     except ValueError:raise HTTPException(404,'Cobro no encontrado en esta reserva.') from None
     return templates.TemplateResponse(request=request,name='pages/payment_correction.html',
         context={'booking':booking,'view':view,'review':review,'kind':kind,'values':values or {},
-                 'error':error,'request_key':str(uuid4()),'corrections':view['history'],'payment_methods':ALL_METHODS},
+                 'error':error,'request_key':str(uuid4()),**_reference_context(db, booking_id),'corrections':view['history'],'payment_methods':ALL_METHODS},
         status_code=status,headers={'Cache-Control':'private, no-store'})
 
 
 @router.get('/{booking_id}/finance/payments/{payment_id}/correction')
-def correction_form(request:Request, booking_id:int, payment_id:int, kind:str='replace', db:Session=Depends(get_db)):
+def correction_form(request:Request, booking_id:int, payment_id:int, kind:str='replace', db:Session=Depends(_payment_db)):
     return correction_page(request,db,booking_id,payment_id,kind)
 
 
 @router.post('/{booking_id}/finance/payments/{payment_id}/correction/{action}')
-async def correct_payment(request:Request, booking_id:int, payment_id:int, action:str, db:Session=Depends(get_db)):
+async def correct_payment(request:Request, booking_id:int, payment_id:int, action:str, db:Session=Depends(_payment_db)):
     _booking(db,booking_id)
     form=await request.form();kind=str(form.get('kind','replace'))
+    if len(form.getlist('kind')) > 1:
+        raise HTTPException(409, 'El tipo de corrección debe ser único.')
     values={str(k):str(v) for k,v in form.multi_items() if k in ('amount','reason') or k.startswith('allocation_')}
     try:
+        if kind == 'reference':
+            if not db.info.get('reference_log') or getattr(request.state, 'admin_remote', False):
+                raise HTTPException(403, 'Solo revisión local.')
+            allowed = {'kind', 'reference', 'reason', 'confirmed', 'expected', 'request_key', '_rm_csrf'}
+            if any(k not in allowed or len(form.getlist(k)) != 1 for k in form):
+                raise ValueError('Solo se permite corregir la referencia.')
+            values['reference'] = str(form.get('reference', '')).strip()
+            args = (db, booking_id, payment_id, values['reference'], values.get('reason', '').strip())
+            if action == 'preview':
+                return correction_page(request, db, booking_id, payment_id, kind, values=values,
+                                       review=payment_reference.preview(*args))
+            if action != 'confirm':
+                raise ValueError('Acción no válida.')
+            payment_reference.confirm(*args, form)
+            return RedirectResponse(f'/bookings/{booking_id}/finance/payments/{payment_id}/assign', status_code=303)
+        if 'reference' in form:
+            raise ValueError('Revise la referencia por separado.')
         pairs=[] if form.get('distribution_present')=='yes' else None
         if pairs is not None:
             try:

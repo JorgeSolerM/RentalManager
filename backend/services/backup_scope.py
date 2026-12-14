@@ -60,6 +60,15 @@ def file_refs(db,database_relative,media_root='data/media',settlements='data/fin
 
 def scope_files(profile,db):
  root=Path(profile['source_root']);refs=file_refs(db,profile['database'],profile.get('media_root','data/media'))
+ # B07 is private metadata beside the database, outside the economic tables.
+ from backend.services.payment_reference import log_path, read_log
+ journal=log_path(PurePosixPath(profile['database'])).as_posix()
+ path=contained(root,journal)
+ if path.exists():
+  def lookup(payment):
+   return db.execute('SELECT booking_id, external_reference FROM payments WHERE id=?',(payment,)).fetchone()
+  raw,_=read_log(path,lookup)
+  refs[journal]=hashlib.sha256(raw).hexdigest()
  for name in profile['files']:
   path=contained(root,name)
   if not path.is_file():raise ValueError('configured_file_missing')

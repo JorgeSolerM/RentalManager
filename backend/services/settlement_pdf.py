@@ -1,6 +1,6 @@
 """Compact A4 presentation of a frozen, individual settlement payload."""
 from collections import OrderedDict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 import re
@@ -12,7 +12,9 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether, CondPageBreak
 
-RENDERER_VERSION = 3
+from backend.core.business_time import business_today
+
+RENDERER_VERSION = 4
 ZERO = Decimal('0.00')
 
 
@@ -24,7 +26,15 @@ def human_date(value):
     return date.fromisoformat(str(value)[:10]).strftime('%d/%m/%Y')
 
 
-def render_settlement_pdf(payload, generated):
+def document_date(value):
+    # The database stores UTC without an offset. Manifests use explicit UTC.
+    stamp = datetime.fromisoformat(str(value))
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return human_date(business_today(stamp))
+
+
+def render_settlement_pdf(payload, generated, *, version=1):
     output = BytesIO()
     ink,rule,tint = (colors.HexColor(v) for v in ('#25362d','#ced6d0','#edf2ee'))
     document = SimpleDocTemplate(output,pagesize=A4,leftMargin=15*mm,rightMargin=15*mm,
@@ -47,7 +57,11 @@ def render_settlement_pdf(payload, generated):
     header=payload['identity']; properties=header['properties']; multiple=len(properties)>1
     period=f"{human_date(payload['start'])} - {human_date(date.fromisoformat(payload['end'])-timedelta(days=1))}"
     top=Table([[[p(header['issuer'],'brand'),p(header['manager'],'small'),p(header['email'],'small')],
-        [p('LIQUIDACIÓN','title'),p(f"N.º {payload['id']} · Fecha {human_date(payload['closed_at'])}",'right'),p(period,'right')]]],colWidths=[86*mm,94*mm])
+        [p(f"LIQUIDACIÓN N.º {payload['id']}", 'title'),
+         p(f"Periodo {period}", 'right'),
+         p(f"Fecha de cierre {document_date(payload['closed_at'])}", 'right'),
+         p(f"Fecha de emisión {document_date(generated)} · Versión documental {version}", 'boldright')]]],
+        colWidths=[86*mm,94*mm])
     top.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0),('BOTTOMPADDING',(0,0),(-1,-1),9)]))
     story.append(top)
     identity=[['Propietario',header['owner']],['Fincas incluidas' if multiple else 'Finca',str(len(properties)) if multiple else next(iter(properties.values()),'No indicada')]]
@@ -193,7 +207,7 @@ def render_settlement_pdf(payload, generated):
                 story.append(p(f"Aplicación #{row['id']}: histórico {euros(row['historical_amount'])}; reversión documentada {euros(row['reversed_amount'])}; neto {euros(row['amount'])}."))
     def footer(canvas,doc):
         canvas.saveState(); canvas.setFont('Helvetica',7.5); canvas.setFillColor(colors.HexColor('#69726b'))
-        canvas.drawString(15*mm,9*mm,f"Liquidación #{payload['id']} · Documento privado · No es factura")
+        canvas.drawString(15*mm,9*mm,f"Liquidación #{payload['id']} · Versión {version} · Documento privado · No es factura")
         canvas.drawRightString(195*mm,9*mm,f'Página {doc.page}'); canvas.restoreState()
     document.build(story,onFirstPage=footer,onLaterPages=footer)
     return output.getvalue()

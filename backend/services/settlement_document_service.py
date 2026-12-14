@@ -121,8 +121,8 @@ class SettlementDocumentService:
                 if artifact['source_sha256'] == digest and artifact.get('renderer_version', 1) == RENDERER_VERSION:
                     return artifact
             generated = datetime.now(timezone.utc).isoformat()
-            content = render_settlement_pdf(payload, generated)
             version = max((p['version'] for p in previous), default=0) + 1
+            content = render_settlement_pdf(payload, generated, version=version)
             name = f'liquidacion-{item.id}-v{version}-{uuid4().hex}.pdf'
             path = folder / name
             artifact = dict(settlement_id=item.id, type='settlement', version=version, filename=name,

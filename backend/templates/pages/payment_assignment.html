@@ -5,8 +5,11 @@
 <style>.payment-correction-page{min-width:0;overflow-wrap:anywhere}.payment-correction-page .table-responsive{max-width:100%}.payment-correction-page .table{min-width:32rem;overflow-wrap:normal}</style>
 <a href="/bookings/{{ booking.id }}/finance">← Cuenta económica</a>
 <h1 class="h3 mt-3">Asignar cobro #{{ view.payment.id }}</h1>
-<p>{{ view.payment.effective_date.strftime('%d/%m/%Y') }} · {{ payment_methods.get(view.payment.method,view.payment.method) }} · Importe recibido: <strong>{{ '%.2f'|format(view.payment.amount) }} €</strong></p>
-<p>Saldo pendiente de asignación: <strong id="availableAmount">{{ '%.2f'|format(view.available) }} €</strong></p>
+{% set active_receipt = view.payment.lifecycle == 'posted' and view.payment.direction == 'receipt' %}
+<p>{{ view.payment.effective_date.strftime('%d/%m/%Y') }} · {{ payment_methods.get(view.payment.method,view.payment.method) }} · {{ 'Importe recibido' if active_receipt else 'Importe original registrado (histórico)' }}: <strong>{{ '%.2f'|format(view.payment.amount) }} €</strong></p>
+{% if reference_enabled %}<p>Referencia actual: {{ references.get(view.payment.id, view.payment.external_reference) or 'Sin referencia' }}</p>{% endif %}
+{% if active_receipt %}<p>Saldo pendiente de asignación: <strong id="availableAmount">{{ '%.2f'|format(view.available) }} €</strong></p>
+{% else %}<p>Registro sin saldo asignable. Se conserva el importe original y su historial.</p>{% endif %}
 {% if request.query_params.get('assigned') %}<div class="alert alert-success" role="status">Asignación registrada. Saldos actualizados; no se ha creado otro pago.</div>{% endif %}
 {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
 {% if view.blocker %}<div class="alert alert-warning" role="alert">{{ view.blocker }}</div>{% endif %}
@@ -32,5 +35,5 @@
 </form>{% endif %}
 <h2 class="h5 mt-4">Historial de asignaciones posteriores</h2>
 {% for operation in view.history %}<div class="card card-body mb-2"><small>{{ operation.created_at.strftime('%d/%m/%Y %H:%M') }} UTC · Operación {{ operation.request_key }}</small><ul class="mb-0">{% for change in operation.changes %}<li>Cargo #{{ change.charge_id }}: +{{ change.added }} € (antes {{ change.before }} €, después {{ change.after }} €)</li>{% endfor %}</ul></div>{% else %}<p class="text-muted">Sin asignaciones posteriores registradas.</p>{% endfor %}
-{% if view.payment.lifecycle=='posted' and view.payment.direction=='receipt' %}<a class="d-block small" href="/bookings/{{ booking.id }}/finance/payments/{{ view.payment.id }}/correction">Corregir cobro</a><a class="d-block small" href="/bookings/{{ booking.id }}/finance/payments/{{ view.payment.id }}/correction?kind=void">Anular cobro</a>{% endif %}{% include 'pages/payment_correction_history.html' %}
+{% if active_receipt and can_correct %}<a class="d-block small" href="/bookings/{{ booking.id }}/finance/payments/{{ view.payment.id }}/correction">Corregir cobro</a><a class="d-block small" href="/bookings/{{ booking.id }}/finance/payments/{{ view.payment.id }}/correction?kind=void">Anular cobro</a>{% endif %}{% include 'pages/payment_correction_history.html' %}
 {% endblock %}

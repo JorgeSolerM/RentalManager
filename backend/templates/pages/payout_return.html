@@ -7,10 +7,13 @@
 <a href="/settlements/{{ view.settlement.id }}">← Volver a la liquidación</a>
 <h1 class="h3 mt-3">Registrar devolución bancaria</h1>
 <p>Liquidación #{{ view.settlement.id }} · Transferencia original #{{ view.root_id }} · Registro vigente #{{ view.payout.id }} · Destino terminado en {{ view.payout.account_snapshot.iban[-4:] }}</p>
-<p>Importe registrado: {{ view.payout.amount }} € · Ya devuelto: {{ view.returned }} € · Máximo a devolver: {{ view.maximum }} €</p>
+<p>Importe registrado: {{ view.payout.amount }} € · Ya devuelto: {{ view.returned }} €{% if not view.incident_id %} · Máximo a devolver: {{ view.maximum }} €{% endif %}</p>
 <div class="alert alert-info">Solo abonos efectivamente recibidos de transferencias destinadas correctamente al propietario. No registra dinero pendiente de recuperar ni ordena transferencias. El cierre y sus PDF históricos se conservan.</div>
 {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
 {% for b in view.blockers %}<div class="alert alert-warning" role="alert">{{ b }}</div>{% endfor %}
+{% if view.incident_id and not request.state.admin_remote|default(false) %}
+<p><a href="/transfer-incidents/{{ view.incident_id }}/recoveries">Ver recuperaciones de la incidencia #{{ view.incident_id }}</a></p>
+{% endif %}
 {% if review %}
 <h2 class="h5">Revisar devolución recibida</h2><div class="table-responsive"><table class="table"><thead><tr><th>Concepto</th><th>Antes</th><th>Después</th></tr></thead><tbody>
 {% for field,label in [('returned','Devoluciones recibidas'),('paid','Pagado neto'),('remaining','Pendiente de liquidación'),('available','Fondos disponibles del propietario')] %}<tr><td style="white-space:normal">{{ label }}</td><td>{{ review.impact[field ~ '_before'] }} €</td><td>{{ review.impact[field ~ '_after'] }} €</td></tr>{% endfor %}</tbody></table></div>

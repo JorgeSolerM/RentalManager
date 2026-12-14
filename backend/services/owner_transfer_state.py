@@ -44,7 +44,7 @@ def incident_effects(db, owner_id, settlement_id):
             pending+=Decimal('0') if incident.receipt_accredited else incident.affected_amount-recovered
         if incident.settlement_id==settlement_id:
             if incident.source_kind=='payout' and not incident.receipt_accredited:loss+=incident.affected_amount
-            rows.append(dict(id=incident.id,kind=incident.kind,source_kind=incident.source_kind,amount=str(incident.affected_amount),pending=str(Decimal('0') if incident.receipt_accredited else incident.affected_amount-recovered),recovered=str(recovered),review='Recepción acreditada' if incident.receipt_accredited else 'Requiere identificación' if incident.kind=='unknown_recipient' else 'Incidencia confirmada',funding='Atribuido' if allocations else 'Pendiente de atribución',allocations=allocations))
+            rows.append(dict(id=incident.id,kind=incident.kind,source_kind=incident.source_kind,payout_root_id=incident.payout_root_id,amount=str(incident.affected_amount),pending=str(Decimal('0') if incident.receipt_accredited else incident.affected_amount-recovered),recovered=str(recovered),review='Recepción acreditada' if incident.receipt_accredited else 'Requiere identificación' if incident.kind=='unknown_recipient' else 'Incidencia confirmada',funding='Atribuido' if allocations else 'Pendiente de atribución',allocations=allocations))
     from backend.services.owner_loss_compensation_state import compensation_state
     compensation=compensation_state(db,owner_id,settlement_id,recovery_context=(recovery_rows,recovery_allocations,recovery_audit),loss_operations=regularizations)
     blockers.extend(compensation['blockers'])

@@ -23,6 +23,44 @@ class ExpenseCorrectionService:
                 result.append(dict(operation=row, kind='payment_void' if isinstance(row, ExpensePaymentVoidOperation) else row.kind))
         return sorted(result, key=lambda row: (row['operation'].created_at, row['operation'].request_key))
 
+    def _settlement_lines(self, db, payments):
+        ids = [p.id for p in payments]
+        lines = list(db.scalars(select(OwnerSettlementLine).where(OwnerSettlementLine.expense_payment_id.in_(ids)))) if ids else []
+        return lines
+
+    def _blockers(self, expense, payments, history, settled_ids, linked_ids, kind, payment=None):
+        blockers = []
+        if expense.lifecycle != 'posted':
+            blockers.append('El gasto ya está anulado. Consulte el historial.')
+        if settled_ids and (payment is None or payment.id in settled_ids):
+            blockers.append('Movimiento consumido en una liquidación cerrada, incluso de otro copropietario. Requiere regularización independiente; el cierre no se modifica.')
+        if payment is not None:
+            if payment.lifecycle != 'posted' or payment.direction != 'payment':
+                blockers.append('Solo se anulan pagos vigentes registrados por error; no devoluciones ni pagos ya anulados.')
+            if payment.id in linked_ids:
+                blockers.append('El pago tiene devoluciones o movimientos vinculados. Revise la cadena completa antes de regularizar.')
+        else:
+            if any(p.direction == 'reversal' or p.corrects_id for p in payments):
+                blockers.append('Existen devoluciones o movimientos relacionados. El saldo neto cero no autoriza esta operación; requiere revisión específica.')
+            audits = {h['operation'].payment_id: h['operation'] for h in history if h['kind'] == 'payment_void'}
+            for p in payments:
+                if p.lifecycle == 'void':
+                    audit = audits.get(p.id)
+                    if audit is None or audit.after_state != record(p) or not audit.no_money_moved:
+                        blockers.append('Existe un pago anulado sin auditoría íntegra. Revise su historial.')
+            if kind == 'void' and any(p.lifecycle == 'posted' for p in payments):
+                blockers.append('No se puede anular el gasto: existen pagos efectivos. Revise y anule primero los pagos únicamente si se registraron por error sin salida real de dinero.')
+        return blockers
+
+    def available_actions(self, db, expense, payments, history):
+        settled_ids = {line.expense_payment_id for line in self._settlement_lines(db, payments)}
+        linked_ids = {p.corrects_id for p in payments if p.corrects_id}
+        def allowed(kind, payment=None):
+            return not self._blockers(expense, payments, history, settled_ids, linked_ids, kind, payment)
+
+        return dict(correct=allowed('correct'), void=allowed('void'),
+                    voidable_payments={p.id for p in payments if allowed('payment_void', p)})
+
     def form(self, db, expense_id, kind, payment_id=None):
         if kind not in ('payment_void', 'correct', 'void'):
             raise ValueError('Operación no válida.')
@@ -35,36 +73,18 @@ class ExpenseCorrectionService:
             payment = db.get(ExpensePayment, payment_id)
             if payment is None or payment.expense_id != expense_id:
                 raise LookupError('Pago no encontrado en este gasto.')
-        ids = [p.id for p in payments]
-        lines = list(db.scalars(select(OwnerSettlementLine).where(OwnerSettlementLine.expense_payment_id.in_(ids)))) if ids else []
-        blockers = []
-        if expense.lifecycle != 'posted':
-            blockers.append('El gasto ya está anulado. Consulte el historial.')
-        relevant = [line for line in lines if payment is None or line.expense_payment_id == payment.id]
-        if relevant:
-            blockers.append('Movimiento consumido en una liquidación cerrada, incluso de otro copropietario. Requiere regularización independiente; el cierre no se modifica.')
-        if payment is not None:
-            if payment.lifecycle != 'posted' or payment.direction != 'payment':
-                blockers.append('Solo se anulan pagos vigentes registrados por error; no devoluciones ni pagos ya anulados.')
-            if any(p.corrects_id == payment.id for p in payments):
-                blockers.append('El pago tiene devoluciones o movimientos vinculados. Revise la cadena completa antes de regularizar.')
-        else:
-            if any(p.direction == 'reversal' or p.corrects_id for p in payments):
-                blockers.append('Existen devoluciones o movimientos relacionados. El saldo neto cero no autoriza esta operación; requiere revisión específica.')
-            for p in payments:
-                if p.lifecycle == 'void':
-                    audit = db.scalar(select(ExpensePaymentVoidOperation).where(ExpensePaymentVoidOperation.payment_id == p.id))
-                    if audit is None or audit.after_state != record(p) or not audit.no_money_moved:
-                        blockers.append('Existe un pago anulado sin auditoría íntegra. Revise su historial.')
-            if kind == 'void' and any(p.lifecycle == 'posted' for p in payments):
-                blockers.append('No se puede anular el gasto: existen pagos efectivos. Revise y anule primero los pagos únicamente si se registraron por error sin salida real de dinero.')
+        lines = self._settlement_lines(db, payments)
+        history = self.history(db, expense_id)
+        settled_ids = {line.expense_payment_id for line in lines}
+        linked_ids = {p.corrects_id for p in payments if p.corrects_id}
+        blockers = self._blockers(expense, payments, history, settled_ids, linked_ids, kind, payment)
         try:
             balance = self.expenses.balance(db, expense_id)
         except ValueError:
             balance = None
             blockers.append('Los saldos no son coherentes. Requiere revisión de integridad económica.')
         return dict(expense=expense, payment=payment, payments=payments, lines=lines, balance=balance,
-                    blockers=list(dict.fromkeys(blockers)), history=self.history(db, expense_id), kind=kind)
+                    blockers=list(dict.fromkeys(blockers)), history=history, kind=kind)
 
     def normalized(self, kind, reason, base_amount=None, concept=None, category_id=None, no_money_moved=False):
         reason = (reason or '').strip()

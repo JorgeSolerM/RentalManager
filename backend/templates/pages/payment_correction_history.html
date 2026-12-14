@@ -1,2 +1,10 @@
 <h2 class="h5 mt-4">Historial de correcciones de la reserva</h2>
-{% for op in corrections %}<div class="card card-body mb-2"><p><strong>{{ 'Anulado' if op.kind=='void' else 'Sustituido' }}</strong> · <a href="/bookings/{{ booking.id }}/finance/payments/{{ op.original_payment_id }}/assign">Cobro #{{ op.original_payment_id }}</a>{% if op.replacement_payment_id %} → <a href="/bookings/{{ booking.id }}/finance/payments/{{ op.replacement_payment_id }}/assign">Cobro sustituto #{{ op.replacement_payment_id }}</a>{% endif %}</p><p>{{ op.before_amount }} € → {{ op.after_amount }} € · {{ op.created_at }} UTC</p><p class="text-break">{{ op.reason }}</p>{% for row in op.distribution %}<small>Cargo #{{ row.charge_id }}: {{ row.before }} € → {{ row.after }} €</small>{% endfor %}</div>{% else %}<p class="text-muted">Sin correcciones registradas.</p>{% endfor %}
+{% for event in reference_history %}
+<div class="card card-body mb-2 text-break">
+<strong>Cobro #{{ event.payment_id }} · Corrección de referencia</strong>
+<p>Referencia anterior: {{ event.before or 'Sin referencia' }} · Nueva referencia: {{ event.after }}</p>
+<p>Motivo: {{ event.reason }}</p><small>{{ event.created_at }} · {{ event.request_key }}</small>
+</div>
+{% endfor %}
+{% for op in corrections %}<div class="card card-body mb-2"><p><strong>{{ 'Anulado' if op.kind=='void' else 'Sustituido' }}</strong> · <a href="/bookings/{{ booking.id }}/finance/payments/{{ op.original_payment_id }}/assign">Cobro #{{ op.original_payment_id }}</a>{% if op.replacement_payment_id %} → <a href="/bookings/{{ booking.id }}/finance/payments/{{ op.replacement_payment_id }}/assign">Cobro sustituto #{{ op.replacement_payment_id }}</a>{% endif %}</p><p>{{ op.before_amount }} € → {{ op.after_amount }} € · {{ op.created_at }} UTC</p><p class="text-break">{{ op.reason }}</p>{% for row in op.distribution %}<small>Cargo #{{ row.charge_id }}: {{ row.before }} € → {{ row.after }} €</small>{% endfor %}</div>{% endfor %}
+{% if not corrections and not reference_history %}<p class="text-muted">Sin correcciones registradas.</p>{% endif %}
