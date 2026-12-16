@@ -125,7 +125,17 @@ def compose(db,booking_id,category,final,parties=None,parent_record_id=None,amou
 
         require(parent and parent.booking_id==(booking_id or None) and json.loads(parent.snapshot).get('context',{}).get('tenant_id')==ctx['tenant_id'],'Versión anterior ajena a la reserva o inquilino.')
 
-    data=[['Reserva',str(booking_id) if booking_id else 'Sin reserva vinculada'],['Inquilino revisado',values.get('tenant.name','')],['Contrato original',values.get('document.original_date','Pendiente de confirmar')],['Fecha revisada',values.get('signed.date','Pendiente de confirmar')]]
+    pending = 'Pendiente de confirmar'
+    signed_date = values.get('signed.date', pending)
+    if category == 'extension' and signed_date is None:
+        signed_date = pending
+
+    data = [
+        ['Reserva', str(booking_id) if booking_id else 'Sin reserva vinculada'],
+        ['Inquilino revisado', values.get('tenant.name', '')],
+        ['Contrato original', values.get('document.original_date', pending)],
+        ['Fecha revisada', signed_date],
+    ]
 
     header={'key':'datos','title':CATEGORIES[category], 'annex':False,'payload':{'blocks':[{'type':'paragraph','text':'BORRADOR PENDIENTE DE APROBACIÓN. NO FIRMAR. Generar este documento no modifica la reserva ni registra operaciones económicas.'},{'type':'table','rows':data}]}}
 
